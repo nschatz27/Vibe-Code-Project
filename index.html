@@ -4,21 +4,20 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#ffffff">
-    <title>My Pokémon Binder</title>
+    <title>Card Binder</title>
     <link rel="preconnect" href="https://api.tcgdex.net">
     <link rel="preconnect" href="https://assets.tcgdex.net">
-    <link rel="stylesheet" href="styles.css">
-    <script src="app.js" defer></script>
+    <link rel="stylesheet" href="css/styles.css">
+    <script src="js/app.js" defer></script>
   </head>
   <body>
     <header class="topbar">
-      <a class="brand" href="#" aria-label="My Pokémon Binder home">
-        <span class="brand-ball" aria-hidden="true"><span></span></span>
-        <span>Pokémon Binder</span>
+      <a class="brand" href="#" aria-label="Card Binder home">
+        <span>Card Binder</span>
       </a>
       <nav class="main-nav" aria-label="Main navigation">
         <a class="nav-link active" href="#binder">Binder</a>
-        <a class="nav-link" href="#discover">Find cards</a>
+        <a class="nav-link" href="#discover">Cards</a>
       </nav>
       <div class="topbar-right">
         <span class="save-status">Saved</span>
@@ -31,76 +30,98 @@
     </header>
 
     <main>
-      <section class="intro">
-        <div>
-          <div class="eyebrow"><span class="eyebrow-line"></span> YOUR CARDS</div>
-          <h1>My Pokémon<br><span>cards.</span></h1>
-          <p class="intro-copy">Keep your favorites together, one binder pocket at a time.</p>
-        </div>
-        <div class="collection-summary">
-          <div class="summary-icon" aria-hidden="true">★</div>
-          <div><strong id="collection-count">0</strong><span>cards</span></div>
-          <span class="summary-divider"></span>
-          <div><strong id="page-count">1</strong><span>spreads</span></div>
+      <section class="welcome-screen" id="welcome-screen" aria-labelledby="welcome-heading" hidden>
+        <div class="binder-type-picker">
+          <h1 id="welcome-heading">Select binder type</h1>
+          <p>Choose the number of pockets per page.</p>
+          <div class="binder-type-options" id="binder-type-options" role="group" aria-label="Binder pockets per page">
+            <button type="button" data-binder-type="1">1 pocket</button>
+            <button type="button" data-binder-type="4">4 pockets</button>
+            <button type="button" data-binder-type="9">9 pockets</button>
+            <button type="button" data-binder-type="12">12 pockets</button>
+          </div>
         </div>
       </section>
 
-      <section class="binder-section" id="binder" aria-labelledby="binder-heading">
-        <div class="section-heading">
-          <div>
-            <div class="eyebrow">YOUR BINDER</div>
-            <h2 id="binder-heading">Open binder</h2>
+      <div class="workspace-grid" id="binder-workspace" hidden>
+        <section class="binder-section" id="binder" aria-labelledby="binder-heading">
+          <div class="section-heading">
+            <div>
+              <h2 id="binder-heading">Closed binder</h2>
+            </div>
+            <div class="page-controls" aria-label="Binder spread controls">
+              <button class="icon-button" id="close-binder" type="button" aria-label="Close binder">
+                <span>Close binder</span>
+              </button>
+              <button class="icon-button" id="prev-page" type="button" aria-label="Previous page" title="Previous page">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                <span>Previous</span>
+              </button>
+              <span class="page-indicator">PAGE <span id="current-page">01</span><span class="page-slash">/</span><span id="total-pages">01</span></span>
+              <button class="icon-button" id="next-page" type="button" aria-label="Next page" title="Next page">
+                <span>Next</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+              </button>
+            </div>
           </div>
-          <div class="page-controls" aria-label="Binder spread controls">
-            <button class="icon-button" id="prev-page" type="button" aria-label="Previous spread">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-            </button>
-            <span class="page-indicator">SPREAD <span id="current-page">01</span><span class="page-slash">/</span><span id="total-pages">01</span></span>
-            <button class="icon-button" id="next-page" type="button" aria-label="Next spread">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-            </button>
-          </div>
-        </div>
 
-        <div class="binder-shell" id="binder-spread">
-          <div class="binder-page" id="binder-left" aria-label="Left binder page"></div>
-          <div class="binder-center" aria-hidden="true">
-            <span></span><span></span><span></span>
+          <div class="binder-shell" id="binder-spread">
+            <div class="binder-page" id="binder-left" aria-label="Left binder page"></div>
+            <div class="binder-center" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <div class="binder-page" id="binder-right" aria-label="Right binder page"></div>
+            <div class="binder-closed-cover" id="binder-closed-cover">
+              <span class="closed-cover-title">Card Binder</span>
+              <label class="binder-color-control" for="binder-color">
+                Cover color
+                <input id="binder-color" type="color" value="#df202c" aria-label="Choose binder cover color">
+              </label>
+              <div class="binder-color-swatches" id="binder-color-swatches" role="group" aria-label="Cover color presets">
+                <button type="button" data-binder-color="#f36f79" aria-label="Coral binder" aria-pressed="false" style="--swatch-color: #f36f79"></button>
+                <button type="button" data-binder-color="#e6ad68" aria-label="Amber binder" aria-pressed="false" style="--swatch-color: #e6ad68"></button>
+                <button type="button" data-binder-color="#55b978" aria-label="Green binder" aria-pressed="false" style="--swatch-color: #55b978"></button>
+                <button type="button" data-binder-color="#59a9d8" aria-label="Blue binder" aria-pressed="false" style="--swatch-color: #59a9d8"></button>
+                <button type="button" data-binder-color="#9273c9" aria-label="Purple binder" aria-pressed="false" style="--swatch-color: #9273c9"></button>
+              </div>
+              <button class="open-binder-button" id="open-binder" type="button">Open binder</button>
+            </div>
           </div>
-          <div class="binder-page" id="binder-right" aria-label="Right binder page"></div>
-        </div>
-        <div class="binder-foot">
-          <span id="page-card-count">0 of 18 cards in this spread</span>
-          <button class="text-button" id="clear-binder" type="button">Remove all cards</button>
-        </div>
-      </section>
+          <div class="binder-foot">
+            <span id="page-card-count">0 of 18 cards in this spread</span>
+            <button class="text-button" id="clear-binder" type="button">Remove all cards</button>
+          </div>
+        </section>
 
-      <section class="discover-section" id="discover" aria-labelledby="discover-heading">
-        <div class="discover-top">
-          <div>
-            <div class="eyebrow">ADD TO YOUR BINDER</div>
-            <h2 id="discover-heading">Find Pokémon cards</h2>
+        <section class="discover-section" id="discover" aria-labelledby="discover-heading">
+          <div class="discover-top">
+            <div>
+              <h2 id="discover-heading">Find Pokémon cards</h2>
+            </div>
+            <button class="panel-toggle" id="toggle-discover" type="button" aria-controls="discover-content" aria-expanded="true" aria-label="Collapse card search">Collapse</button>
           </div>
-          <label class="search-box">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
-            <input id="search-input" type="search" placeholder="Search Pokémon cards..." autocomplete="off" aria-label="Search Pokémon cards">
-            <kbd>/</kbd>
-          </label>
-        </div>
-        <div class="results-meta">
-          <span id="results-label">A few cards to start</span>
-          <span class="api-credit">Card info from TCGdex</span>
-        </div>
-        <div class="discover-grid" id="discover-grid" aria-live="polite"></div>
-        <div class="load-more-wrap">
-          <button class="load-more" id="load-more" type="button" hidden>Show more cards <span aria-hidden="true">↓</span></button>
-        </div>
-        <p class="api-error" id="api-error" role="status" hidden></p>
-      </section>
+          <div class="discover-content" id="discover-content">
+            <label class="search-box">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+              <input id="search-input" type="search" placeholder="Search Pokémon cards..." autocomplete="off" aria-label="Search Pokémon cards">
+              <kbd>/</kbd>
+            </label>
+            <div class="results-meta">
+              <span id="results-label">A few cards to start</span>
+              <span class="api-credit">Card info from TCGdex</span>
+            </div>
+            <div class="discover-grid" id="discover-grid" aria-live="polite"></div>
+            <div class="load-more-wrap">
+              <button class="load-more" id="load-more" type="button" hidden>Show more cards <span aria-hidden="true">↓</span></button>
+            </div>
+            <p class="api-error" id="api-error" role="status" hidden></p>
+          </div>
+        </section>
+      </div>
     </main>
 
     <footer class="footer">
-      <span>Pokémon card info from <a href="https://tcgdex.net" target="_blank" rel="noreferrer">TCGdex</a></span>
+      <span>Card data from <a href="https://tcgdex.net" target="_blank" rel="noreferrer">TCGdex</a></span>
     </footer>
 
     <dialog class="card-dialog" id="card-dialog">
