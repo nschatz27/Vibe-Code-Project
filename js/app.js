@@ -1,199 +1,321 @@
 const API_BASE = 'https://api.tcgdex.net/v2/en';
-const STORAGE_KEY = 'cardfolio.collection.v1';
-const STARTED_STORAGE_KEY = 'cardfolio.binder.started.v1';
-const BINDER_COLOR_STORAGE_KEY = 'cardfolio.binder.color.v1';
-const BINDER_TYPE_STORAGE_KEY = 'cardfolio.binder.type.v1';
-const THEME_STORAGE_KEY = 'cardfolio.theme.v1';
-const DEFAULT_BINDER_COLOR = '#df202c';
-const DEFAULT_BINDER_TYPE = 9;
-const BINDER_TYPES = [1, 4, 9, 12];
-const RESULTS_PER_PAGE = 18;
-
-const elements = {
-  mainNav: document.querySelector('.main-nav'),
-  welcomeScreen: document.querySelector('#welcome-screen'),
-  binderTypeOptions: document.querySelector('#binder-type-options'),
-  binderWorkspace: document.querySelector('#binder-workspace'),
-  binderSection: document.querySelector('#binder'),
-  binderHeading: document.querySelector('#binder-heading'),
-  binderClosedCover: document.querySelector('#binder-closed-cover'),
-  binderColor: document.querySelector('#binder-color'),
-  binderColorSwatches: document.querySelectorAll('[data-binder-color]'),
-  openBinder: document.querySelector('#open-binder'),
-  closeBinder: document.querySelector('#close-binder'),
-  binderSpread: document.querySelector('#binder-spread'),
-  binderLeft: document.querySelector('#binder-left'),
-  binderRight: document.querySelector('#binder-right'),
-  currentPage: document.querySelector('#current-page'),
-  totalPages: document.querySelector('#total-pages'),
-  pageCardCount: document.querySelector('#page-card-count'),
-  previousPage: document.querySelector('#prev-page'),
-  nextPage: document.querySelector('#next-page'),
-  clearBinder: document.querySelector('#clear-binder'),
-  searchInput: document.querySelector('#search-input'),
-  discoverGrid: document.querySelector('#discover-grid'),
-  resultsLabel: document.querySelector('#results-label'),
-  loadMore: document.querySelector('#load-more'),
-  apiError: document.querySelector('#api-error'),
-  discoverSection: document.querySelector('#discover'),
-  toggleDiscover: document.querySelector('#toggle-discover'),
-  dialog: document.querySelector('#card-dialog'),
-  dialogContent: document.querySelector('#dialog-content'),
-  dialogClose: document.querySelector('#dialog-close'),
-  saveStatus: document.querySelector('.save-status'),
-  themeChoices: document.querySelectorAll('[data-theme-choice]')
+const COLLECTION_KEY = 'cardfolio.collection.v1';
+const STARTED_KEY = 'cardfolio.binder.started.v1';
+const TYPE_KEY = 'cardfolio.binder.type.v1';
+const COLOR_KEY = 'cardfolio.binder.color.v1';
+const BINDERS_KEY = 'cardfolio.binders.v1';
+const ACTIVE_BINDER_KEY = 'cardfolio.activeBinder.v1';
+const THEME_KEY = 'cardfolio.theme.v1';
+const DEFAULT_TYPE = 9;
+const DEFAULT_COLOR = '#ff7077';
+const RESULTS_PER_PAGE = 9;
+const BINDER_TYPES = {
+  1: { columns: 1, rows: 1 },
+  4: { columns: 2, rows: 2 },
+  9: { columns: 3, rows: 3 },
+  12: { columns: 3, rows: 4 }
 };
 
-let collection = loadCollection();
-let binderStarted = hasStartedBinder();
+const elements = {
+  topbar: document.querySelector('#topbar'),
+  nav: document.querySelector('.site-nav'),
+  binderTools: document.querySelector('#binder-tools'),
+  binderSelect: document.querySelector('#binder-select'),
+  newBinder: document.querySelector('#new-binder'),
+  themeSwitch: document.querySelector('.theme-switch'),
+  cancelNewBinder: document.querySelector('#cancel-new-binder'),
+  binderLink: document.querySelector('#binder-link'),
+  cardsLink: document.querySelector('#cards-link'),
+  typeScreen: document.querySelector('#type-screen'),
+  typeOptions: document.querySelector('#type-options'),
+  workspace: document.querySelector('#workspace'),
+  binderPanel: document.querySelector('#binder-panel'),
+  binderTitle: document.querySelector('#binder-title'),
+  coverLayout: document.querySelector('#cover-layout'),
+  coverArt: document.querySelector('#cover-art'),
+  colorSwatches: document.querySelectorAll('.color-swatch'),
+  spread: document.querySelector('#binder-spread'),
+  leftPage: document.querySelector('#left-page'),
+  rightPage: document.querySelector('#right-page'),
+  previousPage: document.querySelector('#previous-page'),
+  nextPage: document.querySelector('#next-page'),
+  pageIndicator: document.querySelector('#page-indicator'),
+  toggleBinder: document.querySelector('#toggle-binder'),
+  alphabetizeBinder: document.querySelector('#alphabetize-binder'),
+  clearBinder: document.querySelector('#clear-binder'),
+  cardsPanel: document.querySelector('#cards-panel'),
+  searchInput: document.querySelector('#search-input'),
+  cardResults: document.querySelector('#card-results'),
+  loadMore: document.querySelector('#load-more'),
+  apiError: document.querySelector('#api-error')
+};
+
+const binders = loadBinders();
+let activeBinderId = loadActiveBinderId(binders);
+let activeBinder = binders.find(binder => binder.id === activeBinderId) || null;
+let binderType = activeBinder ? activeBinder.type : loadBinderType();
+let binderColor = activeBinder ? activeBinder.color : loadBinderColor();
+let collection = activeBinder ? activeBinder.collection : [];
 let binderOpen = false;
-let binderColor = loadBinderColor();
-let binderType = loadBinderType();
+let activeSpread = 0;
 let themePreference = loadThemePreference();
-let activePage = 0;
+const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
 let searchTerm = '';
 let resultCards = [];
-let currentResultPage = 1;
+let resultPage = 1;
 let searchRequest = 0;
 let searchTimer;
-let pointerDrag = null;
-let suppressClickAfterDrag = false;
 
 function loadCollection() {
   try {
-    const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    if (!Array.isArray(stored)) return [];
-    const savedCards = stored.map(card => card && card.id && card.name ? card : null);
-    while (savedCards.length && !savedCards[savedCards.length - 1]) savedCards.pop();
-    return savedCards;
+    const saved = JSON.parse(localStorage.getItem(COLLECTION_KEY) || '[]');
+    return normalizeCollection(saved);
   } catch (error) {
-    console.error('Could not read the saved binder collection.', error);
+    console.error('Could not read the saved binder.', error);
     return [];
   }
 }
 
+function normalizeCollection(saved) {
+  if (!Array.isArray(saved)) return [];
+  const cards = saved.map(card => card && card.id && card.name ? card : null);
+  while (cards.length && !cards[cards.length - 1]) cards.pop();
+  return cards;
+}
+
 function hasStartedBinder() {
   try {
-    return localStorage.getItem(STARTED_STORAGE_KEY) === 'true'
-      || localStorage.getItem(STORAGE_KEY) !== null;
+    return localStorage.getItem(STARTED_KEY) === 'true'
+      || localStorage.getItem(COLLECTION_KEY) !== null;
   } catch (error) {
     console.error('Could not check for a saved binder.', error);
     return false;
   }
 }
 
-function loadBinderColor() {
+function loadBinders() {
   try {
-    const stored = localStorage.getItem(BINDER_COLOR_STORAGE_KEY);
-    return /^#[\da-f]{6}$/i.test(stored || '') ? stored : DEFAULT_BINDER_COLOR;
+    const saved = JSON.parse(localStorage.getItem(BINDERS_KEY) || 'null');
+    if (Array.isArray(saved)) {
+      return saved.filter(binder => binder && typeof binder === 'object').map((binder, index) => {
+        const type = Number(binder.type);
+        const color = /^#[\da-f]{6}$/i.test(binder.color || '') ? binder.color : DEFAULT_COLOR;
+        return {
+          id: String(binder.id || `binder-${index + 1}`),
+          name: String(binder.name || `Binder ${index + 1}`),
+          type: BINDER_TYPES[type] ? type : DEFAULT_TYPE,
+          color,
+          collection: normalizeCollection(binder.collection)
+        };
+      });
+    }
   } catch (error) {
-    console.error('Could not read the binder cover color.', error);
-    return DEFAULT_BINDER_COLOR;
+    console.error('Could not read saved binders.', error);
+  }
+
+  if (!hasStartedBinder()) return [];
+  const migrated = {
+    id: 'binder-1',
+    name: 'Binder 1',
+    type: loadBinderType(),
+    color: loadBinderColor(),
+    collection: loadCollection()
+  };
+  try {
+    localStorage.setItem(BINDERS_KEY, JSON.stringify([migrated]));
+    localStorage.setItem(ACTIVE_BINDER_KEY, migrated.id);
+  } catch (error) {
+    console.error('Could not migrate the saved binder.', error);
+  }
+  return [migrated];
+}
+
+function loadActiveBinderId(savedBinders) {
+  try {
+    const savedId = localStorage.getItem(ACTIVE_BINDER_KEY);
+    if (savedBinders.some(binder => binder.id === savedId)) return savedId;
+  } catch (error) {
+    console.error('Could not read the active binder.', error);
+  }
+  return savedBinders[0]?.id || null;
+}
+
+function loadThemePreference() {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    return ['auto', 'light', 'dark'].includes(saved) ? saved : 'auto';
+  } catch (error) {
+    console.error('Could not read the color theme.', error);
+    return 'auto';
   }
 }
 
 function loadBinderType() {
   try {
-    const stored = Number(localStorage.getItem(BINDER_TYPE_STORAGE_KEY));
-    return BINDER_TYPES.includes(stored) ? stored : DEFAULT_BINDER_TYPE;
+    const saved = Number(localStorage.getItem(TYPE_KEY));
+    return BINDER_TYPES[saved] ? saved : DEFAULT_TYPE;
   } catch (error) {
     console.error('Could not read the binder type.', error);
-    return DEFAULT_BINDER_TYPE;
+    return DEFAULT_TYPE;
   }
 }
 
-function saveBinderType(type) {
-  if (!BINDER_TYPES.includes(type)) {
-    console.error(`Unsupported binder type: ${type}`);
-    return false;
-  }
-
-  binderType = type;
+function loadBinderColor() {
   try {
-    localStorage.setItem(BINDER_TYPE_STORAGE_KEY, String(type));
+    const saved = localStorage.getItem(COLOR_KEY);
+    return /^#[\da-f]{6}$/i.test(saved || '') ? saved : DEFAULT_COLOR;
   } catch (error) {
-    console.error('Could not save the binder type.', error);
+    console.error('Could not read the cover color.', error);
+    return DEFAULT_COLOR;
   }
-  return true;
 }
 
-function getContrastColor(hexColor) {
-  const channels = hexColor.slice(1).match(/.{2}/g).map(channel => parseInt(channel, 16) / 255);
-  const luminance = channels
-    .map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
-    .reduce((total, channel, index) => total + channel * [0.2126, 0.7152, 0.0722][index], 0);
-  return luminance > 0.45 ? '#171717' : '#ffffff';
+function contrastFor(color) {
+  const rgb = color.slice(1).match(/.{2}/g).map(value => parseInt(value, 16) / 255);
+  const luminance = rgb
+    .map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+    .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
+  return luminance > 0.48 ? '#171717' : '#ffffff';
 }
 
-function applyBinderColor(color) {
+function setBinderColor(color) {
   binderColor = color;
+  document.documentElement.style.setProperty('--accent', color);
+  document.documentElement.style.setProperty('--accent-ink', contrastFor(color));
   document.documentElement.style.setProperty('--binder-color', color);
-  document.documentElement.style.setProperty('--red', color);
-  document.documentElement.style.setProperty('--red-contrast', getContrastColor(color));
-  elements.binderColor.value = color;
-  elements.binderColorSwatches.forEach(button => {
-    button.setAttribute('aria-pressed', String(button.dataset.binderColor === color));
+  elements.colorSwatches.forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.color === color));
+  });
+  try {
+    localStorage.setItem(COLOR_KEY, color);
+  } catch (error) {
+    console.error('Could not save the cover color.', error);
+  }
+  saveActiveBinder();
+}
+
+function applyTheme() {
+  const dark = themePreference === 'dark'
+    || (themePreference === 'auto' && systemTheme.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  elements.themeSwitch.querySelectorAll('[data-theme-choice]').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.themeChoice === themePreference));
   });
 }
 
-function saveBinderColor() {
-  try {
-    localStorage.setItem(BINDER_COLOR_STORAGE_KEY, binderColor);
-  } catch (error) {
-    console.error('Could not save the binder cover color.', error);
-  }
-}
-
-function loadThemePreference() {
-  try {
-    const stored = localStorage.getItem(THEME_STORAGE_KEY);
-    return ['auto', 'light', 'dark'].includes(stored) ? stored : 'auto';
-  } catch (error) {
-    console.error('Could not read the saved theme setting.', error);
-    return 'auto';
-  }
-}
-
-function applyTheme(preference) {
+function saveThemePreference(preference) {
+  if (!['auto', 'light', 'dark'].includes(preference)) return;
   themePreference = preference;
-  if (preference === 'auto') {
-    document.documentElement.removeAttribute('data-theme');
-  } else {
-    document.documentElement.dataset.theme = preference;
-  }
-
-  elements.themeChoices.forEach(button => {
-    button.setAttribute('aria-pressed', String(button.dataset.themeChoice === preference));
-  });
-  updateThemeColor();
-}
-
-function updateThemeColor() {
-  const followsDarkMode = themePreference === 'dark'
-    || (themePreference === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  document.querySelector('meta[name="theme-color"]').content = followsDarkMode ? '#151515' : '#ffffff';
-}
-
-function setThemePreference(preference) {
-  applyTheme(preference);
+  applyTheme();
   try {
-    localStorage.setItem(THEME_STORAGE_KEY, preference);
+    localStorage.setItem(THEME_KEY, preference);
   } catch (error) {
-    console.error('Could not save the theme setting.', error);
+    console.error('Could not save the color theme.', error);
+  }
+}
+
+function renderBinderSelect() {
+  elements.binderSelect.innerHTML = binders.map(binder =>
+    `<option value="${escapeHtml(binder.id)}">${escapeHtml(binder.name)}</option>`
+  ).join('');
+  elements.binderSelect.value = activeBinderId;
+}
+
+function positionTypeChooser() {
+  elements.typeScreen.style.setProperty(
+    '--topbar-offset',
+    `${elements.topbar.getBoundingClientRect().height}px`
+  );
+}
+
+function activateBinder(id) {
+  const selected = binders.find(binder => binder.id === id);
+  if (!selected) {
+    console.error(`Could not find binder: ${id}`);
+    return;
+  }
+  if (activeBinder) saveActiveBinder();
+  activeBinder = selected;
+  activeBinderId = selected.id;
+  binderType = selected.type;
+  binderColor = selected.color;
+  collection = selected.collection;
+  binderOpen = false;
+  activeSpread = 0;
+  elements.typeScreen.hidden = true;
+  elements.typeScreen.classList.remove('is-open', 'is-leaving');
+  elements.workspace.hidden = false;
+  elements.nav.hidden = false;
+  elements.binderTools.hidden = false;
+  positionTypeChooser();
+  elements.cancelNewBinder.hidden = true;
+  history.replaceState(null, '', `${location.pathname}${location.search}#binder-panel`);
+  setBinderColor(binderColor);
+  renderBinderSelect();
+  renderBinder();
+  updateNavigation();
+}
+
+function showTypeChooser() {
+  positionTypeChooser();
+  elements.typeScreen.hidden = false;
+  elements.cancelNewBinder.hidden = !activeBinder;
+  elements.typeScreen.classList.remove('is-leaving');
+  requestAnimationFrame(() => elements.typeScreen.classList.add('is-open'));
+}
+
+function dismissTypeChooser() {
+  elements.typeScreen.classList.remove('is-open');
+  elements.typeScreen.classList.add('is-leaving');
+  window.setTimeout(() => {
+    elements.typeScreen.hidden = true;
+    elements.typeScreen.classList.remove('is-leaving');
+  }, 260);
+}
+
+function saveActiveBinder() {
+  if (!activeBinder) return;
+  activeBinder.type = binderType;
+  activeBinder.color = binderColor;
+  activeBinder.collection = collection;
+  try {
+    localStorage.setItem(BINDERS_KEY, JSON.stringify(binders));
+    localStorage.setItem(ACTIVE_BINDER_KEY, activeBinder.id);
+    localStorage.setItem(COLLECTION_KEY, JSON.stringify(collection));
+    localStorage.setItem(STARTED_KEY, 'true');
+    localStorage.setItem(TYPE_KEY, String(binderType));
+    localStorage.setItem(COLOR_KEY, binderColor);
+  } catch (error) {
+    console.error('Could not save binders.', error);
   }
 }
 
 function saveCollection() {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(collection));
-    elements.saveStatus.textContent = 'Saved';
-  } catch (error) {
-    console.error('Could not save the binder collection.', error);
-    elements.saveStatus.textContent = 'Could not save';
-  }
+  saveActiveBinder();
 }
 
-function cardImage(card, quality = 'high') {
+function getSpreadSize() {
+  return binderType * 2;
+}
+
+function spreadForIndex(index) {
+  return index < binderType
+    ? 0
+    : 1 + Math.floor((index - binderType) / getSpreadSize());
+}
+
+function spreadCount() {
+  let lastIndex = collection.length - 1;
+  while (lastIndex >= 0 && !collection[lastIndex]) lastIndex -= 1;
+  const savedSpreads = lastIndex < 0 ? 1 : spreadForIndex(lastIndex) + 1;
+  return Math.max(savedSpreads, activeSpread + 1);
+}
+
+function spreadStart(index) {
+  return index === 0 ? 0 : binderType + (index - 1) * getSpreadSize();
+}
+
+function imageUrl(card, quality = 'high') {
   return card.image ? `${card.image}/${quality}.webp` : '';
 }
 
@@ -207,176 +329,143 @@ function escapeHtml(value = '') {
   })[character]);
 }
 
-function renderBinderSlots(pageCards, firstCollectionIndex) {
-  return Array.from({ length: binderType }, (_, index) => {
-    const card = pageCards[index];
-    const slotNumber = String(index + 1);
+function renderLeaf(cards, firstIndex) {
+  return Array.from({ length: binderType }, (_, slot) => {
+    const card = cards[slot];
+    const slotIndex = firstIndex + slot;
     if (!card) {
-      return `<button class="binder-pocket empty" type="button" data-action="discover" data-slot-index="${firstCollectionIndex + index}" aria-label="Find a card for pocket ${slotNumber}">
-        <span class="slot-number">${slotNumber}</span>
-        <span class="empty-slot-content"><span class="empty-plus">+</span><span>Add card</span></span>
+      return `<button class="binder-pocket empty" type="button" data-action="focus-cards" data-slot-index="${slotIndex}" aria-label="Add a card to pocket ${slot + 1}">
+        <span class="slot-number">${slot + 1}</span><span class="pocket-add" aria-hidden="true">+</span>
       </button>`;
     }
-    return `<div class="binder-pocket has-card" data-slot-index="${firstCollectionIndex + index}">
-      <span class="slot-number">${slotNumber}</span>
-      <button class="binder-card" type="button" data-action="details" data-card-id="${escapeHtml(card.id)}" aria-label="View ${escapeHtml(card.name)}">
-        <img src="${escapeHtml(cardImage(card))}" alt="${escapeHtml(card.name)}" loading="lazy" draggable="false">
-      </button>
-      <button class="remove-card" type="button" data-action="remove" data-card-id="${escapeHtml(card.id)}" aria-label="Remove ${escapeHtml(card.name)}">×</button>
+    const url = imageUrl(card);
+    return `<div class="binder-pocket has-card" data-slot-index="${slotIndex}" draggable="true">
+      <span class="slot-number">${slot + 1}</span>
+      ${url ? `<img class="binder-card-image" src="${escapeHtml(url)}" alt="${escapeHtml(card.name)}" loading="lazy" draggable="false">` : ''}
+      <span class="artwork-unavailable"${url ? ' hidden' : ''}>Artwork unavailable</span>
+      <button class="remove-card" type="button" data-action="remove-card" data-slot-index="${slotIndex}" aria-label="Remove ${escapeHtml(card.name)}">×</button>
     </div>`;
   }).join('');
 }
 
-function getSpreadIndexForCardIndex(cardIndex) {
-  return cardIndex < binderType
-    ? 0
-    : 1 + Math.floor((cardIndex - binderType) / (binderType * 2));
-}
-
-function getSpreadCount() {
-  let lastCardIndex = collection.length - 1;
-  while (lastCardIndex >= 0 && !collection[lastCardIndex]) lastCardIndex -= 1;
-  return lastCardIndex < 0 ? 1 : getSpreadIndexForCardIndex(lastCardIndex) + 1;
-}
-
-function getSpreadStartIndex(spreadIndex) {
-  return spreadIndex === 0 ? 0 : binderType + (spreadIndex - 1) * binderType * 2;
-}
-
 function renderBinder() {
-  elements.binderSection.classList.toggle('is-closed', !binderOpen);
-  elements.binderClosedCover.hidden = binderOpen;
-  elements.binderHeading.textContent = binderOpen ? 'Open binder' : 'Closed binder';
-
-  const pageTotal = getSpreadCount();
-  activePage = Math.min(activePage, pageTotal - 1);
-  const spreadStart = getSpreadStartIndex(activePage);
-  const leftPageCards = activePage === 0
+  const totalSpreads = spreadCount();
+  activeSpread = Math.min(activeSpread, totalSpreads - 1);
+  const start = spreadStart(activeSpread);
+  const leftStart = activeSpread === 0 ? 0 : start;
+  const rightStart = activeSpread === 0 ? 0 : start + binderType;
+  const leftCards = activeSpread === 0
     ? []
-    : collection.slice(spreadStart, spreadStart + binderType);
-  const rightPageStart = activePage === 0 ? 0 : spreadStart + binderType;
-  const rightPageCards = collection.slice(rightPageStart, rightPageStart + binderType);
-  const spreadCardCount = leftPageCards.filter(Boolean).length + rightPageCards.filter(Boolean).length;
+    : collection.slice(leftStart, leftStart + binderType);
+  const rightCards = collection.slice(rightStart, rightStart + binderType);
 
-  elements.binderLeft.dataset.pocketCount = String(binderType);
-  elements.binderRight.dataset.pocketCount = String(binderType);
-  elements.binderLeft.classList.toggle('cover-page', activePage === 0);
-  elements.binderLeft.innerHTML = activePage === 0
-    ? Array.from({ length: binderType }, () => '<div class="binder-pocket blank-page" aria-hidden="true"></div>').join('')
-    : renderBinderSlots(leftPageCards, spreadStart);
-  elements.binderRight.innerHTML = renderBinderSlots(rightPageCards, rightPageStart);
+  elements.coverLayout.hidden = binderOpen;
+  elements.spread.hidden = !binderOpen;
+  elements.binderTitle.textContent = binderOpen ? `Page ${activeSpread + 1}` : 'Cover';
+  elements.pageIndicator.hidden = !binderOpen;
+  elements.pageIndicator.textContent = `Page ${activeSpread + 1}`;
+  elements.toggleBinder.textContent = binderOpen ? 'Close Binder' : 'Open Binder';
+  elements.toggleBinder.setAttribute('aria-expanded', String(binderOpen));
+  elements.previousPage.disabled = !binderOpen || activeSpread === 0;
+  elements.nextPage.disabled = false;
+  elements.alphabetizeBinder.disabled = !collection.some(Boolean);
+  elements.clearBinder.hidden = false;
+  elements.clearBinder.disabled = !collection.some(Boolean);
 
-  elements.currentPage.textContent = String(activePage + 1).padStart(2, '0');
-  elements.totalPages.textContent = String(pageTotal).padStart(2, '0');
-  elements.pageCardCount.textContent = `${spreadCardCount} of ${activePage === 0 ? binderType : binderType * 2} cards in this spread`;
-  elements.previousPage.disabled = activePage === 0;
-  elements.nextPage.disabled = activePage >= pageTotal - 1;
-  renderDiscover();
-  syncDiscoverHeight();
+  elements.leftPage.dataset.layout = String(binderType);
+  elements.rightPage.dataset.layout = String(binderType);
+  elements.leftPage.classList.toggle('cover-page', activeSpread === 0);
+  elements.leftPage.innerHTML = activeSpread === 0 ? '' : renderLeaf(leftCards, leftStart);
+  elements.rightPage.innerHTML = renderLeaf(rightCards, rightStart);
+  renderCards();
+  syncCardsHeight();
+  updateNavigation();
 }
 
-function syncDiscoverHeight() {
-  if (window.innerWidth <= 1024 || elements.binderWorkspace.hidden) {
-    elements.discoverSection.style.removeProperty('height');
+function syncCardsHeight() {
+  if (window.innerWidth <= 1000 || elements.workspace.hidden || elements.workspace.dataset.view === 'cards') {
+    elements.cardsPanel.style.removeProperty('height');
     return;
   }
-
-  const binderHeight = elements.binderSection.getBoundingClientRect().height;
-  if (binderHeight > 0) elements.discoverSection.style.height = `${binderHeight}px`;
+  const height = elements.binderPanel.getBoundingClientRect().height;
+  if (height > 0) elements.cardsPanel.style.height = `${height}px`;
 }
 
-function renderDiscover() {
-  const collectedIds = new Set(collection.filter(Boolean).map(card => card.id));
-  elements.discoverGrid.innerHTML = resultCards.map(card => {
-    const alreadyAdded = collectedIds.has(card.id);
-    const image = cardImage(card, 'low') || cardImage(card);
-    return `<article class="discover-card" data-card-id="${escapeHtml(card.id)}">
-      <div class="discover-card-image">
-        <img src="${escapeHtml(image)}" alt="${escapeHtml(card.name)}" loading="lazy" draggable="false">
-        <button class="add-card${alreadyAdded ? ' is-added' : ''}" type="button" data-action="add" data-card-id="${escapeHtml(card.id)}" aria-label="${alreadyAdded ? 'Already in binder' : `Add ${escapeHtml(card.name)} to binder`}" ${alreadyAdded ? 'disabled' : ''}>${alreadyAdded ? '✓' : '+'}</button>
+function updateNavigation() {
+  const cardsActive = location.hash === '#cards-panel';
+  elements.workspace.dataset.view = cardsActive ? 'cards' : 'binder';
+  elements.binderLink.classList.toggle('active', !cardsActive);
+  elements.cardsLink.classList.toggle('active', cardsActive);
+  elements.binderLink.setAttribute('aria-current', String(!cardsActive));
+  elements.cardsLink.setAttribute('aria-current', String(cardsActive));
+  syncCardsHeight();
+}
+
+function renderCards() {
+  const addedIds = new Set(collection.filter(Boolean).map(card => card.id));
+  elements.cardResults.innerHTML = resultCards.map(card => {
+    const alreadyAdded = addedIds.has(card.id);
+    const url = imageUrl(card, 'low') || imageUrl(card);
+    return `<article class="card-result" data-card-id="${escapeHtml(card.id)}" draggable="true">
+      <div class="card-art">
+        ${url ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(card.name)}" loading="lazy" draggable="false">` : ''}
+        <span class="artwork-unavailable"${url ? ' hidden' : ''}>Artwork unavailable</span>
+        <button class="card-add" type="button" data-action="add-card" data-card-id="${escapeHtml(card.id)}" aria-label="${alreadyAdded ? 'Already in binder' : `Add ${escapeHtml(card.name)} to binder`}" ${alreadyAdded ? 'disabled' : ''}>${alreadyAdded ? '✓' : '+'}</button>
       </div>
-      <div class="discover-card-name" title="${escapeHtml(card.name)}">${escapeHtml(card.name)}</div>
-      <div class="discover-card-set">${escapeHtml(card.set?.name || 'Pokémon TCG')}</div>
-      <div class="discover-card-detail">${card.hp ? `<span>${escapeHtml(card.hp)} HP</span>` : ''}${escapeHtml(card.rarity || card.category || '')}</div>
+      <div class="card-name" title="${escapeHtml(card.name)}">${escapeHtml(card.name)}</div>
+      <div class="card-set">${escapeHtml(card.set?.name || 'Pokémon TCG')}</div>
     </article>`;
   }).join('');
-
-  elements.loadMore.hidden = resultCards.length < currentResultPage * RESULTS_PER_PAGE;
-  elements.resultsLabel.textContent = searchTerm
-    ? `${resultCards.length} card${resultCards.length === 1 ? '' : 's'} for “${searchTerm}”`
-    : 'A few cards to start';
+  elements.loadMore.hidden = resultCards.length < resultPage * RESULTS_PER_PAGE;
 }
 
 async function fetchCards(query, page = 1, append = false) {
-  const requestId = ++searchRequest;
+  const request = ++searchRequest;
   elements.apiError.hidden = true;
   if (!append) {
-    elements.discoverGrid.innerHTML = Array.from({ length: 6 }, () => '<div class="skeleton" aria-hidden="true"></div>').join('');
+    elements.cardResults.innerHTML = Array.from({ length: 6 }, () => '<div class="skeleton" aria-hidden="true"></div>').join('');
   }
-
-  const params = new URLSearchParams();
-  params.set('pagination:page', page);
-  params.set('pagination:itemsPerPage', RESULTS_PER_PAGE);
+  const params = new URLSearchParams({
+    'pagination:page': String(page),
+    'pagination:itemsPerPage': String(RESULTS_PER_PAGE)
+  });
   if (query) params.set('name', query);
 
   try {
-    const response = await fetch(`${API_BASE}/cards?${params.toString()}`);
+    const response = await fetch(`${API_BASE}/cards?${params}`);
     if (!response.ok) throw new Error(`TCGdex returned ${response.status}`);
     const cards = await response.json();
-    if (requestId !== searchRequest) return;
+    if (request !== searchRequest) return;
     resultCards = append ? resultCards.concat(cards) : cards;
-    currentResultPage = page;
-    renderDiscover();
+    resultPage = page;
+    renderCards();
     if (!cards.length && !append) {
-      elements.discoverGrid.innerHTML = '<div class="empty-results">No cards found. Try another Pokémon name.</div>';
+      elements.cardResults.innerHTML = '<p class="empty-results">No cards found. Try another name.</p>';
       elements.loadMore.hidden = true;
     }
   } catch (error) {
-    if (requestId !== searchRequest) return;
-    console.error('Could not fetch cards from TCGdex.', error);
-    elements.discoverGrid.innerHTML = '';
-    elements.apiError.textContent = 'We couldn’t load cards right now. Check your connection and try again.';
+    if (request !== searchRequest) return;
+    console.error('Could not load cards from TCGdex.', error);
+    elements.cardResults.innerHTML = '';
+    elements.apiError.textContent = 'Cards could not be loaded. Check your connection and try again.';
     elements.apiError.hidden = false;
     elements.loadMore.hidden = true;
   }
 }
 
-async function loadCardDetails(cardId) {
-  const card = collection.find(item => item?.id === cardId) || resultCards.find(item => item.id === cardId);
-  if (!card) return;
-  let details = card;
-  try {
-    const response = await fetch(`${API_BASE}/cards/${encodeURIComponent(cardId)}`);
-    if (!response.ok) throw new Error(`TCGdex returned ${response.status}`);
-    details = await response.json();
-  } catch (error) {
-    console.error(`Could not load details for ${cardId}.`, error);
-  }
-
-  elements.dialogContent.innerHTML = `<img src="${escapeHtml(cardImage(details))}" alt="${escapeHtml(details.name)}">
-    <div class="dialog-info">
-      <h3>${escapeHtml(details.name)}</h3>
-      <p>${escapeHtml(details.set?.name || 'Pokémon TCG')} · #${escapeHtml(details.localId || '')}</p>
-      ${details.hp ? `<p class="dialog-hp">${escapeHtml(details.hp)} HP${details.types?.length ? ` · ${escapeHtml(details.types.join(', '))}` : ''}</p>` : ''}
-      ${details.rarity ? `<p>${escapeHtml(details.rarity)}</p>` : ''}
-      ${details.description ? `<p>${escapeHtml(details.description)}</p>` : ''}
-    </div>`;
-  elements.dialog.showModal();
-}
-
-function addCard(cardId) {
+function addCard(cardId, targetIndex = null) {
   const card = resultCards.find(item => item.id === cardId);
   if (!card || collection.some(item => item?.id === cardId)) return;
-  let slotIndex = collection.findIndex(item => !item);
-  if (slotIndex < 0) slotIndex = collection.length;
-  collection[slotIndex] = card;
-  activePage = getSpreadIndexForCardIndex(slotIndex);
+  let index = targetIndex;
+  if (!Number.isInteger(index)) {
+    index = collection.findIndex(item => !item);
+    if (index < 0) index = collection.length;
+  }
+  if (collection[index]) return;
+  collection[index] = card;
+  activeSpread = spreadForIndex(index);
   saveCollection();
   renderBinder();
-}
-
-function trimEmptySlots() {
-  while (collection.length && !collection[collection.length - 1]) collection.pop();
 }
 
 function moveCard(sourceIndex, targetIndex) {
@@ -386,266 +475,214 @@ function moveCard(sourceIndex, targetIndex) {
     || sourceIndex < 0
     || targetIndex < 0
     || sourceIndex >= collection.length
-    || sourceIndex === targetIndex
     || !collection[sourceIndex]
+    || sourceIndex === targetIndex
   ) return;
-
   const targetCard = collection[targetIndex] || null;
   collection[targetIndex] = collection[sourceIndex];
   collection[sourceIndex] = targetCard;
-  trimEmptySlots();
-  activePage = getSpreadIndexForCardIndex(targetIndex);
+  while (collection.length && !collection[collection.length - 1]) collection.pop();
+  activeSpread = spreadForIndex(targetIndex);
   saveCollection();
   renderBinder();
 }
 
-function dropCardIntoSlot(cardId, targetIndex) {
-  if (!Number.isInteger(targetIndex) || targetIndex < 0) return;
-  const existingIndex = collection.findIndex(card => card?.id === cardId);
-  if (existingIndex >= 0) {
-    moveCard(existingIndex, targetIndex);
-    return;
+elements.typeOptions.addEventListener('click', event => {
+  const choice = event.target.closest('[data-binder-type]');
+  const type = Number(choice?.dataset.binderType);
+  if (!choice || !BINDER_TYPES[type]) return;
+  if (activeBinder) saveActiveBinder();
+  const binder = {
+    id: `binder-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    name: `Binder ${binders.length + 1}`,
+    type,
+    color: DEFAULT_COLOR,
+    collection: []
+  };
+  binders.push(binder);
+  activeBinder = binder;
+  activeBinderId = binder.id;
+  binderType = type;
+  binderColor = binder.color;
+  collection = binder.collection;
+  elements.workspace.hidden = false;
+  elements.nav.hidden = false;
+  elements.binderTools.hidden = false;
+  positionTypeChooser();
+  elements.cancelNewBinder.hidden = true;
+  activeSpread = 0;
+  binderOpen = false;
+  location.hash = '#binder-panel';
+  setBinderColor(binderColor);
+  renderBinderSelect();
+  renderBinder();
+  saveCollection();
+  fetchCards('pikachu');
+  dismissTypeChooser();
+});
+
+elements.newBinder.addEventListener('click', showTypeChooser);
+elements.cancelNewBinder.addEventListener('click', dismissTypeChooser);
+elements.binderSelect.addEventListener('change', () => activateBinder(elements.binderSelect.value));
+elements.themeSwitch.addEventListener('click', event => {
+  const choice = event.target.closest('[data-theme-choice]');
+  if (choice) saveThemePreference(choice.dataset.themeChoice);
+});
+systemTheme.addEventListener('change', () => {
+  if (themePreference === 'auto') applyTheme();
+});
+
+elements.colorSwatches.forEach(button => {
+  button.style.setProperty('--swatch', button.dataset.color);
+  button.addEventListener('click', () => setBinderColor(button.dataset.color));
+});
+
+elements.toggleBinder.addEventListener('click', () => {
+  binderOpen = !binderOpen;
+  renderBinder();
+});
+
+elements.previousPage.addEventListener('click', () => {
+  if (!binderOpen) return;
+  if (activeSpread > 0) activeSpread -= 1;
+  else binderOpen = false;
+  renderBinder();
+});
+
+elements.nextPage.addEventListener('click', () => {
+  if (!binderOpen) {
+    binderOpen = true;
+  } else {
+    activeSpread += 1;
   }
-  if (collection[targetIndex]) return;
-
-  const card = resultCards.find(item => item.id === cardId);
-  if (!card) return;
-  collection[targetIndex] = card;
-  activePage = getSpreadIndexForCardIndex(targetIndex);
-  saveCollection();
   renderBinder();
-}
+});
 
-elements.binderSpread.addEventListener('click', event => {
-  const button = event.target.closest('button');
-  if (!button) return;
-  const action = button.dataset.action;
-  if (action === 'discover') {
-    document.querySelector('#discover').scrollIntoView({ behavior: 'smooth' });
-    elements.searchInput.focus({ preventScroll: true });
-  } else if (action === 'details') {
-    loadCardDetails(button.dataset.cardId);
-  } else if (action === 'remove') {
-    const slotIndex = Number(button.closest('.binder-pocket').dataset.slotIndex);
-    collection[slotIndex] = null;
-    trimEmptySlots();
+elements.binderPanel.addEventListener('click', event => {
+  const action = event.target.closest('[data-action]');
+  if (!action) return;
+  if (action.dataset.action === 'focus-cards') {
+    elements.searchInput.focus();
+    elements.cardsPanel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } else if (action.dataset.action === 'remove-card') {
+    const index = Number(action.dataset.slotIndex);
+    collection[index] = null;
+    while (collection.length && !collection[collection.length - 1]) collection.pop();
     saveCollection();
     renderBinder();
   }
 });
 
-elements.discoverGrid.addEventListener('click', event => {
-  const addButton = event.target.closest('[data-action="add"]');
-  if (addButton) addCard(addButton.dataset.cardId);
-});
-
-function getPocketAtPointer(event) {
-  return document.elementFromPoint(event.clientX, event.clientY)?.closest('.binder-pocket:not(.blank-page)') || null;
-}
-
-function clearDropTargets() {
-  elements.binderSpread.querySelectorAll('.drop-target').forEach(pocket => pocket.classList.remove('drop-target'));
-}
-
-function beginPointerDrag(event, source, kind, cardId, slotIndex = null) {
-  if (event.pointerType === 'mouse' && event.button !== 0) return;
-  pointerDrag = {
-    pointerId: event.pointerId,
-    startX: event.clientX,
-    startY: event.clientY,
-    source,
-    kind,
-    cardId,
-    slotIndex,
-    lastX: event.clientX,
-    lastY: event.clientY,
-    started: false
-  };
-}
-
-function updateDropTargetAtPointer() {
-  if (!pointerDrag?.started) return;
-  clearDropTargets();
-  getPocketAtPointer({ clientX: pointerDrag.lastX, clientY: pointerDrag.lastY })?.classList.add('drop-target');
-}
-
-elements.binderSpread.addEventListener('pointerdown', event => {
-  const pocket = event.target.closest('.binder-pocket.has-card');
-  if (!pocket) return;
-  const cardButton = pocket.querySelector('.binder-card');
-  beginPointerDrag(event, pocket, 'binder', cardButton.dataset.cardId, Number(pocket.dataset.slotIndex));
-});
-
-elements.discoverGrid.addEventListener('pointerdown', event => {
-  if (event.target.closest('button')) return;
-  const card = event.target.closest('.discover-card');
-  if (card) beginPointerDrag(event, card, 'discover', card.dataset.cardId);
-});
-
-document.addEventListener('pointermove', event => {
-  if (!pointerDrag || event.pointerId !== pointerDrag.pointerId) return;
-  pointerDrag.lastX = event.clientX;
-  pointerDrag.lastY = event.clientY;
-  if (!pointerDrag.started && Math.hypot(event.clientX - pointerDrag.startX, event.clientY - pointerDrag.startY) < 8) return;
-
-  if (!pointerDrag.started) {
-    pointerDrag.started = true;
-    pointerDrag.source.classList.add('is-dragging');
-    document.body.classList.add('is-dragging-card');
-  }
-  event.preventDefault();
-  updateDropTargetAtPointer();
-}, { passive: false });
-
-document.addEventListener('pointerup', event => {
-  if (!pointerDrag || event.pointerId !== pointerDrag.pointerId) return;
-  const drag = pointerDrag;
-  pointerDrag = null;
-  if (!drag.started) return;
-
-  event.preventDefault();
-  const target = getPocketAtPointer(event);
-  const targetIndex = target ? Number(target.dataset.slotIndex) : -1;
-  drag.source.classList.remove('is-dragging');
-  document.body.classList.remove('is-dragging-card');
-  clearDropTargets();
-  suppressClickAfterDrag = true;
-  window.setTimeout(() => { suppressClickAfterDrag = false; }, 0);
-
-  if (targetIndex < 0) return;
-  if (drag.kind === 'binder') {
-    moveCard(drag.slotIndex, targetIndex);
-  } else {
-    dropCardIntoSlot(drag.cardId, targetIndex);
-  }
-});
-
-document.addEventListener('pointercancel', event => {
-  if (!pointerDrag || event.pointerId !== pointerDrag.pointerId) return;
-  const drag = pointerDrag;
-  drag.source.classList.remove('is-dragging');
-  pointerDrag = null;
-  document.body.classList.remove('is-dragging-card');
-  clearDropTargets();
-});
-
-document.addEventListener('click', event => {
-  if (!suppressClickAfterDrag) return;
-  suppressClickAfterDrag = false;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-}, true);
-
-elements.previousPage.addEventListener('click', () => {
-  if (activePage > 0) {
-    activePage -= 1;
-    renderBinder();
-  }
-});
-
-elements.binderTypeOptions.addEventListener('click', event => {
-  const choice = event.target.closest('[data-binder-type]');
-  if (!choice) return;
-  if (!saveBinderType(Number(choice.dataset.binderType))) return;
-
-  binderStarted = true;
-  binderOpen = false;
-  activePage = 0;
-  elements.welcomeScreen.hidden = true;
-  elements.binderWorkspace.hidden = false;
-  elements.mainNav.hidden = false;
-  saveCollection();
-  renderBinder();
-  fetchCards('pikachu');
-});
-
-elements.openBinder.addEventListener('click', () => {
-  binderOpen = true;
-  renderBinder();
-});
-
-elements.closeBinder.addEventListener('click', () => {
-  binderOpen = false;
-  renderBinder();
-});
-
-elements.binderColor.addEventListener('input', () => {
-  applyBinderColor(elements.binderColor.value);
-});
-elements.binderColor.addEventListener('change', saveBinderColor);
-elements.binderColorSwatches.forEach(button => {
-  button.addEventListener('click', () => {
-    applyBinderColor(button.dataset.binderColor);
-    saveBinderColor();
-  });
-});
-
-elements.toggleDiscover.addEventListener('click', () => {
-  const isExpanded = elements.toggleDiscover.getAttribute('aria-expanded') === 'true';
-  elements.discoverSection.classList.toggle('is-collapsed', isExpanded);
-  elements.binderWorkspace.classList.toggle('search-collapsed', isExpanded);
-  elements.toggleDiscover.setAttribute('aria-expanded', String(!isExpanded));
-  elements.toggleDiscover.setAttribute('aria-label', `${isExpanded ? 'Expand' : 'Collapse'} card search`);
-  elements.toggleDiscover.textContent = isExpanded ? 'Expand' : 'Collapse';
-});
-
-window.addEventListener('resize', syncDiscoverHeight);
-
-elements.nextPage.addEventListener('click', () => {
-  if (activePage < getSpreadCount() - 1) {
-    activePage += 1;
-    renderBinder();
-  }
+elements.cardResults.addEventListener('click', event => {
+  const button = event.target.closest('[data-action="add-card"]');
+  if (button && !button.disabled) addCard(button.dataset.cardId);
 });
 
 elements.clearBinder.addEventListener('click', () => {
-  if (!collection.length || !window.confirm('Remove all cards from your binder?')) return;
+  if (!collection.some(Boolean) || !window.confirm('Remove all cards from the binder?')) return;
   collection = [];
-  activePage = 0;
+  activeSpread = 0;
+  saveCollection();
+  renderBinder();
+});
+
+elements.alphabetizeBinder.addEventListener('click', () => {
+  if (!collection.some(Boolean)) return;
+  collection = collection.filter(Boolean).sort((first, second) =>
+    first.name.localeCompare(second.name, undefined, { sensitivity: 'base' })
+  );
+  activeSpread = 0;
   saveCollection();
   renderBinder();
 });
 
 elements.searchInput.addEventListener('input', () => {
   searchTerm = elements.searchInput.value.trim();
-  currentResultPage = 1;
+  resultPage = 1;
   clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => fetchCards(searchTerm), 320);
+  searchTimer = setTimeout(() => fetchCards(searchTerm), 300);
 });
 
-elements.loadMore.addEventListener('click', () => fetchCards(searchTerm, currentResultPage + 1, true));
-elements.dialogClose.addEventListener('click', () => elements.dialog.close());
-elements.dialog.addEventListener('click', event => {
-  if (event.target === elements.dialog) elements.dialog.close();
+elements.loadMore.addEventListener('click', () => fetchCards(searchTerm, resultPage + 1, true));
+
+elements.spread.addEventListener('dragstart', event => {
+  const pocket = event.target.closest('.binder-pocket.has-card');
+  if (!pocket) return;
+  event.dataTransfer.setData('text/plain', JSON.stringify({ source: 'binder', index: Number(pocket.dataset.slotIndex) }));
+  event.dataTransfer.effectAllowed = 'move';
 });
-elements.themeChoices.forEach(button => {
-  button.addEventListener('click', () => setThemePreference(button.dataset.themeChoice));
+elements.cardResults.addEventListener('dragstart', event => {
+  const card = event.target.closest('.card-result');
+  if (!card) return;
+  event.dataTransfer.setData('text/plain', JSON.stringify({ source: 'cards', id: card.dataset.cardId }));
+  event.dataTransfer.effectAllowed = 'copy';
 });
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-  if (themePreference === 'auto') updateThemeColor();
+elements.spread.addEventListener('dragover', event => {
+  const pocket = event.target.closest('.binder-pocket:not(.blank-page)');
+  if (!pocket) return;
+  event.preventDefault();
+  pocket.classList.add('drag-over');
 });
+elements.spread.addEventListener('dragleave', event => {
+  event.target.closest('.binder-pocket')?.classList.remove('drag-over');
+});
+elements.spread.addEventListener('drop', event => {
+  const pocket = event.target.closest('.binder-pocket:not(.blank-page)');
+  if (!pocket) return;
+  event.preventDefault();
+  pocket.classList.remove('drag-over');
+  const targetIndex = Number(pocket.dataset.slotIndex);
+  try {
+    const payload = JSON.parse(event.dataTransfer.getData('text/plain'));
+    if (payload.source === 'binder') moveCard(payload.index, targetIndex);
+    else if (payload.source === 'cards') addCard(payload.id, targetIndex);
+  } catch (error) {
+    console.error('Could not read the dragged card.', error);
+  }
+});
+
+elements.binderLink.addEventListener('click', () => {
+  elements.binderLink.classList.add('active');
+  elements.cardsLink.classList.remove('active');
+});
+elements.cardsLink.addEventListener('click', () => {
+  elements.cardsLink.classList.add('active');
+  elements.binderLink.classList.remove('active');
+});
+window.addEventListener('hashchange', updateNavigation);
+window.addEventListener('resize', () => {
+  syncCardsHeight();
+  positionTypeChooser();
+});
+
 document.addEventListener('error', event => {
   const image = event.target;
   if (!(image instanceof HTMLImageElement)) return;
   if (image.src.endsWith('/low.webp') && !image.dataset.highAttempted) {
     image.dataset.highAttempted = 'true';
     image.src = image.src.replace('/low.webp', '/high.webp');
-    return;
+  } else {
+    image.hidden = true;
+    const fallback = image.parentElement?.querySelector('.artwork-unavailable');
+    if (fallback) fallback.hidden = false;
   }
-  image.hidden = true;
-  image.parentElement?.classList.add('image-unavailable');
 }, true);
-document.addEventListener('keydown', event => {
-  if (event.key === '/' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
-    event.preventDefault();
-    elements.searchInput.focus();
-  }
-});
 
-applyTheme(themePreference);
-applyBinderColor(binderColor);
-elements.welcomeScreen.hidden = binderStarted;
-elements.binderWorkspace.hidden = !binderStarted;
-elements.mainNav.hidden = !binderStarted;
+elements.themeSwitch.querySelectorAll('[data-theme-choice]').forEach(button => {
+  button.setAttribute('aria-pressed', String(button.dataset.themeChoice === themePreference));
+});
+applyTheme();
+elements.typeScreen.hidden = Boolean(activeBinder);
+elements.typeScreen.classList.toggle('is-open', !activeBinder);
+elements.cancelNewBinder.hidden = !activeBinder;
+elements.workspace.hidden = !activeBinder;
+elements.nav.hidden = !activeBinder;
+elements.binderTools.hidden = !activeBinder;
+positionTypeChooser();
+setBinderColor(binderColor);
+if (activeBinder) {
+  renderBinderSelect();
+  updateNavigation();
+}
 renderBinder();
-if (binderStarted) fetchCards('pikachu');
+if (activeBinder) fetchCards('pikachu');

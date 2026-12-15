@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#ffffff">
+    <meta name="theme-color" content="#444444">
     <title>Card Binder</title>
     <link rel="preconnect" href="https://api.tcgdex.net">
     <link rel="preconnect" href="https://assets.tcgdex.net">
@@ -11,16 +11,17 @@
     <script src="js/app.js" defer></script>
   </head>
   <body>
-    <header class="topbar">
-      <a class="brand" href="#" aria-label="Card Binder home">
-        <span>Card Binder</span>
-      </a>
-      <nav class="main-nav" aria-label="Main navigation">
-        <a class="nav-link active" href="#binder">Binder</a>
-        <a class="nav-link" href="#discover">Cards</a>
+    <header class="topbar" id="topbar">
+      <nav class="site-nav" aria-label="Main navigation">
+        <a class="nav-link active" id="binder-link" href="#binder-panel">Binder</a>
+        <a class="nav-link" id="cards-link" href="#cards-panel">Cards</a>
       </nav>
-      <div class="topbar-right">
-        <span class="save-status">Saved</span>
+      <div class="topbar-tools">
+        <div class="binder-tools" id="binder-tools" hidden>
+          <label class="binder-select-label" for="binder-select">Binder</label>
+          <select id="binder-select" aria-label="Choose a binder"></select>
+          <button class="new-binder-button" type="button" id="new-binder">New binder</button>
+        </div>
         <div class="theme-switch" role="group" aria-label="Color theme">
           <button type="button" data-theme-choice="auto" aria-pressed="true">Auto</button>
           <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
@@ -30,92 +31,66 @@
     </header>
 
     <main>
-      <section class="welcome-screen" id="welcome-screen" aria-labelledby="welcome-heading" hidden>
-        <div class="binder-type-picker">
-          <h1 id="welcome-heading">Select binder type</h1>
-          <p>Choose the number of pockets per page.</p>
-          <div class="binder-type-options" id="binder-type-options" role="group" aria-label="Binder pockets per page">
-            <button type="button" data-binder-type="1">1 pocket</button>
-            <button type="button" data-binder-type="4">4 pockets</button>
-            <button type="button" data-binder-type="9">9 pockets</button>
-            <button type="button" data-binder-type="12">12 pockets</button>
+      <section class="type-screen" id="type-screen" aria-labelledby="type-heading" hidden>
+        <div class="type-picker">
+          <h1 id="type-heading">Select Binder Type:</h1>
+          <div class="type-options" id="type-options" role="group" aria-label="Pockets per page">
+            <button type="button" data-binder-type="1">1 Pocket</button>
+            <button type="button" data-binder-type="4">4 Pockets</button>
+            <button type="button" data-binder-type="9">9 Pockets</button>
+            <button type="button" data-binder-type="12">12 Pockets</button>
           </div>
+          <button class="cancel-new-binder" type="button" id="cancel-new-binder" hidden>Cancel</button>
         </div>
       </section>
 
-      <div class="workspace-grid" id="binder-workspace" hidden>
-        <section class="binder-section" id="binder" aria-labelledby="binder-heading">
-          <div class="section-heading">
-            <div>
-              <h2 id="binder-heading">Closed binder</h2>
-            </div>
-            <div class="page-controls" aria-label="Binder spread controls">
-              <button class="icon-button" id="close-binder" type="button" aria-label="Close binder">
-                <span>Close binder</span>
-              </button>
-              <button class="icon-button" id="prev-page" type="button" aria-label="Previous page" title="Previous page">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-                <span>Previous</span>
-              </button>
-              <span class="page-indicator">PAGE <span id="current-page">01</span><span class="page-slash">/</span><span id="total-pages">01</span></span>
-              <button class="icon-button" id="next-page" type="button" aria-label="Next page" title="Next page">
-                <span>Next</span>
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-              </button>
+      <div class="workspace" id="workspace" hidden>
+        <section class="binder-panel" id="binder-panel" aria-labelledby="binder-title">
+          <div class="binder-heading">
+            <h1 id="binder-title">Cover</h1>
+            <div class="page-controls" id="page-controls" aria-label="Binder page controls">
+              <button type="button" id="previous-page">Previous</button>
+              <span class="page-indicator" id="page-indicator" hidden>Page 1</span>
+              <button type="button" id="next-page">Next</button>
             </div>
           </div>
 
-          <div class="binder-shell" id="binder-spread">
-            <div class="binder-page" id="binder-left" aria-label="Left binder page"></div>
-            <div class="binder-center" aria-hidden="true">
-              <span></span><span></span><span></span>
-            </div>
-            <div class="binder-page" id="binder-right" aria-label="Right binder page"></div>
-            <div class="binder-closed-cover" id="binder-closed-cover">
-              <span class="closed-cover-title">Card Binder</span>
-              <label class="binder-color-control" for="binder-color">
-                Cover color
-                <input id="binder-color" type="color" value="#df202c" aria-label="Choose binder cover color">
-              </label>
-              <div class="binder-color-swatches" id="binder-color-swatches" role="group" aria-label="Cover color presets">
-                <button type="button" data-binder-color="#f36f79" aria-label="Coral binder" aria-pressed="false" style="--swatch-color: #f36f79"></button>
-                <button type="button" data-binder-color="#e6ad68" aria-label="Amber binder" aria-pressed="false" style="--swatch-color: #e6ad68"></button>
-                <button type="button" data-binder-color="#55b978" aria-label="Green binder" aria-pressed="false" style="--swatch-color: #55b978"></button>
-                <button type="button" data-binder-color="#59a9d8" aria-label="Blue binder" aria-pressed="false" style="--swatch-color: #59a9d8"></button>
-                <button type="button" data-binder-color="#9273c9" aria-label="Purple binder" aria-pressed="false" style="--swatch-color: #9273c9"></button>
+          <div class="cover-layout" id="cover-layout">
+            <aside class="color-picker" aria-label="Binder cover color">
+              <p>Select Color:</p>
+              <div class="color-swatches" role="group" aria-label="Cover colors">
+                <button type="button" class="color-swatch" data-color="#ff7077" aria-label="Coral" aria-pressed="false"></button>
+                <button type="button" class="color-swatch" data-color="#ffd79f" aria-label="Peach" aria-pressed="false"></button>
+                <button type="button" class="color-swatch" data-color="#9bf2aa" aria-label="Mint" aria-pressed="false"></button>
+                <button type="button" class="color-swatch" data-color="#9bdcff" aria-label="Sky blue" aria-pressed="false"></button>
+                <button type="button" class="color-swatch" data-color="#c1aff5" aria-label="Lavender" aria-pressed="false"></button>
               </div>
-              <button class="open-binder-button" id="open-binder" type="button">Open binder</button>
-            </div>
+            </aside>
+            <div class="cover-art" id="cover-art" aria-label="Closed binder cover"></div>
           </div>
-          <div class="binder-foot">
-            <span id="page-card-count">0 of 18 cards in this spread</span>
-            <button class="text-button" id="clear-binder" type="button">Remove all cards</button>
+
+          <div class="binder-spread" id="binder-spread" hidden>
+            <div class="binder-page" id="left-page" aria-label="Left binder page"></div>
+            <div class="binder-spine" aria-hidden="true"></div>
+            <div class="binder-page" id="right-page" aria-label="Right binder page"></div>
+          </div>
+
+          <div class="binder-actions">
+            <button class="action-button" type="button" id="toggle-binder">Open Binder</button>
+            <button class="plain-button" type="button" id="alphabetize-binder" disabled>Alphabetize</button>
+            <button class="plain-button" type="button" id="clear-binder" hidden>Remove all cards</button>
           </div>
         </section>
 
-        <section class="discover-section" id="discover" aria-labelledby="discover-heading">
-          <div class="discover-top">
-            <div>
-              <h2 id="discover-heading">Find Pokémon cards</h2>
-            </div>
-            <button class="panel-toggle" id="toggle-discover" type="button" aria-controls="discover-content" aria-expanded="true" aria-label="Collapse card search">Collapse</button>
-          </div>
-          <div class="discover-content" id="discover-content">
-            <label class="search-box">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
-              <input id="search-input" type="search" placeholder="Search Pokémon cards..." autocomplete="off" aria-label="Search Pokémon cards">
-              <kbd>/</kbd>
-            </label>
-            <div class="results-meta">
-              <span id="results-label">A few cards to start</span>
-              <span class="api-credit">Card info from TCGdex</span>
-            </div>
-            <div class="discover-grid" id="discover-grid" aria-live="polite"></div>
-            <div class="load-more-wrap">
-              <button class="load-more" id="load-more" type="button" hidden>Show more cards <span aria-hidden="true">↓</span></button>
-            </div>
-            <p class="api-error" id="api-error" role="status" hidden></p>
-          </div>
+        <section class="cards-panel" id="cards-panel" aria-labelledby="cards-title">
+          <h2 class="visually-hidden" id="cards-title">Cards</h2>
+          <label class="search-box">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
+            <input id="search-input" type="search" placeholder="Type Pokémon Name..." autocomplete="off" aria-label="Search Pokémon cards">
+          </label>
+          <div class="card-results" id="card-results" aria-live="polite"></div>
+          <button class="load-more" id="load-more" type="button" hidden>Show more cards</button>
+          <p class="api-error" id="api-error" role="status" hidden></p>
         </section>
       </div>
     </main>
@@ -123,10 +98,5 @@
     <footer class="footer">
       <span>Card data from <a href="https://tcgdex.net" target="_blank" rel="noreferrer">TCGdex</a></span>
     </footer>
-
-    <dialog class="card-dialog" id="card-dialog">
-      <button class="dialog-close" id="dialog-close" type="button" aria-label="Close card details">×</button>
-      <div class="dialog-content" id="dialog-content"></div>
-    </dialog>
   </body>
 </html>
