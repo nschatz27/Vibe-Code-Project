@@ -1,4 +1,5 @@
 const API_BASE = 'https://api.tcgdex.net/v2/en';
+const IMAGE_SERVICE_PROBE_URL = 'https://assets.tcgdex.net/en/base/basep/1/low.webp';
 const COLLECTION_KEY = 'cardfolio.collection.v1';
 const STARTED_KEY = 'cardfolio.binder.started.v1';
 const TYPE_KEY = 'cardfolio.binder.type.v1';
@@ -24,6 +25,7 @@ const BINDER_TYPES = {
 const elements = {
   topbar: document.querySelector('#topbar'),
   nav: document.querySelector('.site-nav'),
+  imageServiceStatus: document.querySelector('#image-service-status'),
   binderTools: document.querySelector('#binder-tools'),
   binderSelect: document.querySelector('#binder-select'),
   newBinder: document.querySelector('#new-binder'),
@@ -73,6 +75,40 @@ let resultCards = [];
 let resultPage = 1;
 let searchRequest = 0;
 let searchTimer;
+let imageServiceRequest = 0;
+
+function setImageServiceStatus(state) {
+  const statusLabels = {
+    checking: { accessible: 'Checking card image service', visible: 'Checking images' },
+    available: { accessible: 'Card image service available', visible: 'Card images available' },
+    unavailable: { accessible: 'Card image service unavailable', visible: 'Card images unavailable' }
+  };
+  const label = statusLabels[state];
+  elements.imageServiceStatus.dataset.state = state;
+  elements.imageServiceStatus.setAttribute('aria-label', label.accessible);
+  elements.imageServiceStatus.querySelector('.image-service-label').textContent = label.visible;
+}
+
+function checkImageService() {
+  const request = ++imageServiceRequest;
+  const image = new Image();
+  const timeout = window.setTimeout(() => {
+    image.onload = null;
+    image.onerror = null;
+    image.src = '';
+    if (request === imageServiceRequest) setImageServiceStatus('unavailable');
+  }, 10000);
+
+  image.onload = () => {
+    window.clearTimeout(timeout);
+    if (request === imageServiceRequest) setImageServiceStatus('available');
+  };
+  image.onerror = () => {
+    window.clearTimeout(timeout);
+    if (request === imageServiceRequest) setImageServiceStatus('unavailable');
+  };
+  image.src = `${IMAGE_SERVICE_PROBE_URL}?status-check=${Date.now()}`;
+}
 
 function isMobileBinder() {
   return window.matchMedia('(max-width: 560px)').matches;
@@ -747,3 +783,8 @@ if (activeBinder) {
 }
 renderBinder();
 if (activeBinder) fetchCards('pikachu');
+checkImageService();
+window.setInterval(checkImageService, 60000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkImageService();
+});
