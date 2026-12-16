@@ -25,6 +25,7 @@
           <label class="binder-select-label" for="binder-select">Binder</label>
           <select id="binder-select" aria-label="Choose a binder"></select>
           <button class="new-binder-button" type="button" id="new-binder">New binder</button>
+          <button class="manage-binders-button" type="button" id="manage-binders">Manage</button>
         </div>
         <div class="theme-switch" role="group" aria-label="Color theme">
           <button type="button" data-theme-choice="auto" aria-pressed="true">Auto</button>
@@ -39,10 +40,10 @@
         <div class="type-picker">
           <h1 id="type-heading">Select Binder Type:</h1>
           <div class="type-options" id="type-options" role="group" aria-label="Pockets per page">
-            <button type="button" data-binder-type="1">1 Pocket</button>
-            <button type="button" data-binder-type="4">4 Pockets</button>
-            <button type="button" data-binder-type="9">9 Pockets</button>
-            <button type="button" data-binder-type="12">12 Pockets</button>
+            <button type="button" data-binder-type="1"><span class="type-preview" data-layout="1" aria-hidden="true"><span></span></span><span>1 Pocket</span></button>
+            <button type="button" data-binder-type="4"><span class="type-preview" data-layout="4" aria-hidden="true"><span></span><span></span><span></span><span></span></span><span>4 Pockets</span></button>
+            <button type="button" data-binder-type="9"><span class="type-preview" data-layout="9" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span>9 Pockets</span></button>
+            <button type="button" data-binder-type="12"><span class="type-preview" data-layout="12" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span><span>12 Pockets</span></button>
           </div>
           <button class="cancel-new-binder" type="button" id="cancel-new-binder" hidden>Cancel</button>
         </div>
@@ -51,7 +52,11 @@
       <div class="workspace" id="workspace" hidden>
         <section class="binder-panel" id="binder-panel" aria-labelledby="binder-title">
           <div class="binder-heading">
-            <h1 id="binder-title">Cover</h1>
+            <div class="binder-heading-title">
+              <h1 id="binder-title">Cover</h1>
+              <span class="binder-count" id="binder-count" role="status" aria-label="0 cards in binder">0 cards</span>
+              <span class="binder-value" id="binder-value" role="status" aria-live="polite" aria-label="Calculating estimated binder value">Calculating value...</span>
+            </div>
             <div class="page-controls" id="page-controls" aria-label="Binder page controls">
               <button type="button" id="previous-page">Previous</button>
               <span class="page-indicator" id="page-indicator" hidden>Page 1</span>
@@ -65,9 +70,13 @@
               <div class="color-swatches" role="group" aria-label="Cover colors">
                 <button type="button" class="color-swatch" data-color="#ff7077" aria-label="Coral" aria-pressed="false"></button>
                 <button type="button" class="color-swatch" data-color="#ffd79f" aria-label="Peach" aria-pressed="false"></button>
+                <button type="button" class="color-swatch" data-color="#f2c94c" aria-label="Sunshine" aria-pressed="false"></button>
                 <button type="button" class="color-swatch" data-color="#9bf2aa" aria-label="Mint" aria-pressed="false"></button>
+                <button type="button" class="color-swatch" data-color="#4ecdc4" aria-label="Turquoise" aria-pressed="false"></button>
                 <button type="button" class="color-swatch" data-color="#9bdcff" aria-label="Sky blue" aria-pressed="false"></button>
+                <button type="button" class="color-swatch" data-color="#7467e8" aria-label="Indigo" aria-pressed="false"></button>
                 <button type="button" class="color-swatch" data-color="#c1aff5" aria-label="Lavender" aria-pressed="false"></button>
+                <button type="button" class="color-swatch" data-color="#e77ab7" aria-label="Berry" aria-pressed="false"></button>
               </div>
             </aside>
             <div class="cover-art" id="cover-art" aria-label="Closed binder cover"></div>
@@ -81,9 +90,21 @@
 
           <div class="binder-actions">
             <button class="action-button" type="button" id="toggle-binder">Open Binder</button>
-            <button class="plain-button" type="button" id="alphabetize-binder" disabled>Alphabetize</button>
+            <label class="sort-control binder-sort-control" for="binder-sort">
+              <span>Organize</span>
+              <select id="binder-sort" aria-label="Organize binder cards">
+                <option value="manual">Manual</option>
+                <option value="alphabetical">Alphabetical</option>
+                <option value="color">By color</option>
+                <option value="type">By card type</option>
+              </select>
+            </label>
+            <button class="plain-button" type="button" id="upload-cards">Upload images</button>
             <button class="plain-button" type="button" id="clear-binder" hidden>Remove all cards</button>
           </div>
+          <input id="card-image-input" type="file" accept="image/*" multiple hidden>
+          <p class="upload-status" id="upload-status" role="status" aria-live="polite" hidden></p>
+          <p class="control-status binder-sort-status" id="binder-sort-status" role="status" aria-live="polite" hidden></p>
         </section>
 
         <section class="cards-panel" id="cards-panel" aria-labelledby="cards-title">
@@ -92,12 +113,81 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.5 4.5"></path></svg>
             <input id="search-input" type="search" placeholder="Type Pokémon Name..." autocomplete="off" aria-label="Search Pokémon cards">
           </label>
+          <div class="search-options">
+            <label class="sort-control" for="theme-filter">
+              <span>Theme</span>
+              <select id="theme-filter" aria-label="Filter Pokémon by theme">
+                <option value="">All types</option>
+                <option value="Fire">Fire</option>
+                <option value="Fighting">Fighting</option>
+                <option value="Lightning">Lightning</option>
+                <option value="Grass">Grass</option>
+                <option value="Water">Water</option>
+                <option value="Psychic">Psychic</option>
+                <option value="Fairy">Fairy</option>
+                <option value="Dragon">Dragon</option>
+                <option value="Darkness">Darkness</option>
+                <option value="Metal">Metal</option>
+                <option value="Colorless">Colorless</option>
+              </select>
+            </label>
+            <label class="sort-control" for="search-sort">
+              <span>Sort by</span>
+              <select id="search-sort" aria-label="Sort search results">
+                <option value="relevance">Relevance</option>
+                <option value="type">Pokémon type</option>
+                <option value="year">Year (newest first)</option>
+                <option value="artist">Artist</option>
+              </select>
+            </label>
+          </div>
+          <p class="control-status search-sort-status" id="search-sort-status" role="status" aria-live="polite" hidden></p>
           <div class="card-results" id="card-results" aria-live="polite"></div>
           <button class="load-more" id="load-more" type="button" hidden>Show more cards</button>
           <p class="api-error" id="api-error" role="status" hidden></p>
         </section>
       </div>
     </main>
+
+    <dialog class="confirmation-dialog binder-management-dialog" id="binder-management" aria-labelledby="binder-management-title">
+      <button class="dialog-close" id="close-binder-management" type="button" aria-label="Close binder management">×</button>
+      <div class="confirmation-content">
+        <h2 id="binder-management-title">Manage binder</h2>
+        <p>Rename this binder or delete it along with its cards.</p>
+        <form id="rename-binder-form">
+          <label class="binder-name-label" for="binder-name">Binder name</label>
+          <div class="binder-rename-row">
+            <input id="binder-name" name="binder-name" type="text" maxlength="40" autocomplete="off">
+            <button class="action-button" type="submit">Save name</button>
+          </div>
+          <p class="binder-name-error" id="binder-name-error" role="alert" hidden></p>
+        </form>
+        <button class="danger-button binder-delete-button" id="delete-binder" type="button">Delete this binder</button>
+        <div class="binder-delete-confirmation" id="binder-delete-confirmation" hidden>
+          <p>Delete <strong id="delete-binder-name"></strong> and all its cards? This can't be undone.</p>
+          <div class="confirmation-actions">
+            <button class="plain-button" id="cancel-delete-binder" type="button">Keep binder</button>
+            <button class="danger-button" id="confirm-delete-binder" type="button">Delete binder</button>
+          </div>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="card-dialog" id="card-dialog" aria-labelledby="card-dialog-title">
+      <button class="dialog-close" id="close-card-details" type="button" aria-label="Close card details">×</button>
+      <div class="card-details" id="card-details"></div>
+    </dialog>
+
+    <dialog class="confirmation-dialog" id="clear-confirmation" aria-labelledby="clear-confirmation-title">
+      <div class="confirmation-content">
+        <h2 id="clear-confirmation-title">Remove all cards?</h2>
+        <p>Are you sure you want to remove all cards from this binder? This can't be undone.</p>
+        <div class="confirmation-actions">
+          <button class="plain-button" id="cancel-clear" type="button">Cancel</button>
+          <button class="danger-button" id="confirm-clear" type="button">Remove all cards</button>
+        </div>
+      </div>
+    </dialog>
 
     <footer class="footer">
       <span>Card data from <a href="https://tcgdex.net" target="_blank" rel="noreferrer">TCGdex</a></span>
