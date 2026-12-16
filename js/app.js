@@ -6,6 +6,11 @@ const COLOR_KEY = 'cardfolio.binder.color.v1';
 const BINDERS_KEY = 'cardfolio.binders.v1';
 const ACTIVE_BINDER_KEY = 'cardfolio.activeBinder.v1';
 const THEME_KEY = 'cardfolio.theme.v1';
+const IMAGE_FALLBACKS = {
+  'basep-1': 'https://images.pokemontcg.io/basep/1_hires.png',
+  'basep-4': 'https://images.pokemontcg.io/basep/4_hires.png',
+  'cel25-5': 'https://images.pokemontcg.io/cel25/5_hires.png'
+};
 const DEFAULT_TYPE = 9;
 const DEFAULT_COLOR = '#ff7077';
 const RESULTS_PER_PAGE = 9;
@@ -36,6 +41,7 @@ const elements = {
   colorSwatches: document.querySelectorAll('.color-swatch'),
   spread: document.querySelector('#binder-spread'),
   leftPage: document.querySelector('#left-page'),
+  spine: document.querySelector('.binder-spine'),
   rightPage: document.querySelector('#right-page'),
   previousPage: document.querySelector('#previous-page'),
   nextPage: document.querySelector('#next-page'),
@@ -58,6 +64,8 @@ let binderColor = activeBinder ? activeBinder.color : loadBinderColor();
 let collection = activeBinder ? activeBinder.collection : [];
 let binderOpen = false;
 let activeSpread = 0;
+let activeMobilePage = 0;
+let wasMobileBinder = window.matchMedia('(max-width: 560px)').matches;
 let themePreference = loadThemePreference();
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
 let searchTerm = '';
@@ -65,6 +73,10 @@ let resultCards = [];
 let resultPage = 1;
 let searchRequest = 0;
 let searchTimer;
+
+function isMobileBinder() {
+  return window.matchMedia('(max-width: 560px)').matches;
+}
 
 function loadCollection() {
   try {
@@ -242,6 +254,7 @@ function activateBinder(id) {
   collection = selected.collection;
   binderOpen = false;
   activeSpread = 0;
+  activeMobilePage = 0;
   elements.typeScreen.hidden = true;
   elements.typeScreen.classList.remove('is-open', 'is-leaving');
   elements.workspace.hidden = false;
@@ -315,8 +328,23 @@ function spreadStart(index) {
   return index === 0 ? 0 : binderType + (index - 1) * getSpreadSize();
 }
 
+function showCollectionIndex(index) {
+  activeSpread = spreadForIndex(index);
+  if (!isMobileBinder()) {
+    activeMobilePage = 0;
+  } else if (activeSpread === 0) {
+    activeMobilePage = 1;
+  } else {
+    activeMobilePage = index < spreadStart(activeSpread) + binderType ? 0 : 1;
+  }
+}
+
 function imageUrl(card, quality = 'high') {
   return card.image ? `${card.image}/${quality}.webp` : '';
+}
+
+function fallbackImageUrl(card) {
+  return IMAGE_FALLBACKS[card.id] || '';
 }
 
 function escapeHtml(value = '') {
@@ -339,9 +367,10 @@ function renderLeaf(cards, firstIndex) {
       </button>`;
     }
     const url = imageUrl(card);
+    const fallbackUrl = fallbackImageUrl(card);
     return `<div class="binder-pocket has-card" data-slot-index="${slotIndex}" draggable="true">
       <span class="slot-number">${slot + 1}</span>
-      ${url ? `<img class="binder-card-image" src="${escapeHtml(url)}" alt="${escapeHtml(card.name)}" loading="lazy" draggable="false">` : ''}
+      ${url ? `<img class="binder-card-image" src="${escapeHtml(url)}" data-fallback-src="${escapeHtml(fallbackUrl)}" alt="${escapeHtml(card.name)}" loading="lazy" draggable="false">` : ''}
       <span class="artwork-unavailable"${url ? ' hidden' : ''}>Artwork unavailable</span>
       <button class="remove-card" type="button" data-action="remove-card" data-slot-index="${slotIndex}" aria-label="Remove ${escapeHtml(card.name)}">×</button>
     </div>`;
@@ -361,12 +390,15 @@ function renderBinder() {
 
   elements.coverLayout.hidden = binderOpen;
   elements.spread.hidden = !binderOpen;
-  elements.binderTitle.textContent = binderOpen ? `Page ${activeSpread + 1}` : 'Cover';
   elements.pageIndicator.hidden = !binderOpen;
-  elements.pageIndicator.textContent = `Page ${activeSpread + 1}`;
+  const displayedPage = isMobileBinder()
+    ? activeSpread * 2 + activeMobilePage + 1
+    : activeSpread + 1;
+  elements.pageIndicator.textContent = `Page ${displayedPage}`;
   elements.toggleBinder.textContent = binderOpen ? 'Close Binder' : 'Open Binder';
   elements.toggleBinder.setAttribute('aria-expanded', String(binderOpen));
-  elements.previousPage.disabled = !binderOpen || activeSpread === 0;
+  elements.previousPage.disabled = !binderOpen
+    || (isMobileBinder() ? activeSpread === 0 && activeMobilePage === 0 : activeSpread === 0);
   elements.nextPage.disabled = false;
   elements.alphabetizeBinder.disabled = !collection.some(Boolean);
   elements.clearBinder.hidden = false;
@@ -374,6 +406,10 @@ function renderBinder() {
 
   elements.leftPage.dataset.layout = String(binderType);
   elements.rightPage.dataset.layout = String(binderType);
+  elements.spread.dataset.mobilePage = activeMobilePage === 0 ? 'left' : 'right';
+  elements.binderTitle.textContent = binderOpen
+    ? `Page ${displayedPage}`
+    : 'Cover';
   elements.leftPage.classList.toggle('cover-page', activeSpread === 0);
   elements.leftPage.innerHTML = activeSpread === 0 ? '' : renderLeaf(leftCards, leftStart);
   elements.rightPage.innerHTML = renderLeaf(rightCards, rightStart);
@@ -406,14 +442,14 @@ function renderCards() {
   elements.cardResults.innerHTML = resultCards.map(card => {
     const alreadyAdded = addedIds.has(card.id);
     const url = imageUrl(card, 'low') || imageUrl(card);
+    const fallbackUrl = fallbackImageUrl(card);
     return `<article class="card-result" data-card-id="${escapeHtml(card.id)}" draggable="true">
       <div class="card-art">
-        ${url ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(card.name)}" loading="lazy" draggable="false">` : ''}
+        ${url ? `<img src="${escapeHtml(url)}" data-fallback-src="${escapeHtml(fallbackUrl)}" alt="${escapeHtml(card.name)}" loading="lazy" draggable="false">` : ''}
         <span class="artwork-unavailable"${url ? ' hidden' : ''}>Artwork unavailable</span>
         <button class="card-add" type="button" data-action="add-card" data-card-id="${escapeHtml(card.id)}" aria-label="${alreadyAdded ? 'Already in binder' : `Add ${escapeHtml(card.name)} to binder`}" ${alreadyAdded ? 'disabled' : ''}>${alreadyAdded ? '✓' : '+'}</button>
       </div>
       <div class="card-name" title="${escapeHtml(card.name)}">${escapeHtml(card.name)}</div>
-      <div class="card-set">${escapeHtml(card.set?.name || 'Pokémon TCG')}</div>
     </article>`;
   }).join('');
   elements.loadMore.hidden = resultCards.length < resultPage * RESULTS_PER_PAGE;
@@ -463,7 +499,7 @@ function addCard(cardId, targetIndex = null) {
   }
   if (collection[index]) return;
   collection[index] = card;
-  activeSpread = spreadForIndex(index);
+  showCollectionIndex(index);
   saveCollection();
   renderBinder();
 }
@@ -482,7 +518,7 @@ function moveCard(sourceIndex, targetIndex) {
   collection[targetIndex] = collection[sourceIndex];
   collection[sourceIndex] = targetCard;
   while (collection.length && !collection[collection.length - 1]) collection.pop();
-  activeSpread = spreadForIndex(targetIndex);
+  showCollectionIndex(targetIndex);
   saveCollection();
   renderBinder();
 }
@@ -511,6 +547,7 @@ elements.typeOptions.addEventListener('click', event => {
   positionTypeChooser();
   elements.cancelNewBinder.hidden = true;
   activeSpread = 0;
+  activeMobilePage = 0;
   binderOpen = false;
   location.hash = '#binder-panel';
   setBinderColor(binderColor);
@@ -539,12 +576,19 @@ elements.colorSwatches.forEach(button => {
 
 elements.toggleBinder.addEventListener('click', () => {
   binderOpen = !binderOpen;
+  activeMobilePage = 0;
   renderBinder();
 });
 
 elements.previousPage.addEventListener('click', () => {
   if (!binderOpen) return;
-  if (activeSpread > 0) activeSpread -= 1;
+  if (isMobileBinder()) {
+    if (activeMobilePage === 1) activeMobilePage = 0;
+    else if (activeSpread > 0) {
+      activeSpread -= 1;
+      activeMobilePage = 1;
+    } else binderOpen = false;
+  } else if (activeSpread > 0) activeSpread -= 1;
   else binderOpen = false;
   renderBinder();
 });
@@ -552,6 +596,12 @@ elements.previousPage.addEventListener('click', () => {
 elements.nextPage.addEventListener('click', () => {
   if (!binderOpen) {
     binderOpen = true;
+    activeMobilePage = 0;
+  } else if (isMobileBinder() && activeMobilePage === 0) {
+    activeMobilePage = 1;
+  } else if (isMobileBinder()) {
+    activeSpread += 1;
+    activeMobilePage = 0;
   } else {
     activeSpread += 1;
   }
@@ -582,6 +632,7 @@ elements.clearBinder.addEventListener('click', () => {
   if (!collection.some(Boolean) || !window.confirm('Remove all cards from the binder?')) return;
   collection = [];
   activeSpread = 0;
+  activeMobilePage = 0;
   saveCollection();
   renderBinder();
 });
@@ -592,6 +643,7 @@ elements.alphabetizeBinder.addEventListener('click', () => {
     first.name.localeCompare(second.name, undefined, { sensitivity: 'base' })
   );
   activeSpread = 0;
+  activeMobilePage = isMobileBinder() ? 1 : 0;
   saveCollection();
   renderBinder();
 });
@@ -653,6 +705,12 @@ window.addEventListener('hashchange', updateNavigation);
 window.addEventListener('resize', () => {
   syncCardsHeight();
   positionTypeChooser();
+  const isMobile = isMobileBinder();
+  if (isMobile !== wasMobileBinder) {
+    wasMobileBinder = isMobile;
+    activeMobilePage = 0;
+    if (binderOpen) renderBinder();
+  }
 });
 
 document.addEventListener('error', event => {
@@ -661,6 +719,9 @@ document.addEventListener('error', event => {
   if (image.src.endsWith('/low.webp') && !image.dataset.highAttempted) {
     image.dataset.highAttempted = 'true';
     image.src = image.src.replace('/low.webp', '/high.webp');
+  } else if (image.dataset.fallbackSrc && !image.dataset.fallbackAttempted) {
+    image.dataset.fallbackAttempted = 'true';
+    image.src = image.dataset.fallbackSrc;
   } else {
     image.hidden = true;
     const fallback = image.parentElement?.querySelector('.artwork-unavailable');
