@@ -16,7 +16,7 @@ const IMAGE_FALLBACKS = {
 };
 const DEFAULT_TYPE = 9;
 const DEFAULT_COLOR = '#ff7077';
-const RESULTS_PER_PAGE = 9;
+const RESULTS_PER_PAGE = 18;
 const BINDER_SORT_MODES = ['manual', 'alphabetical', 'color', 'type'];
 const POKEMON_TYPE_ORDER = ['Fire', 'Fighting', 'Lightning', 'Grass', 'Water', 'Psychic', 'Fairy', 'Dragon', 'Darkness', 'Metal', 'Colorless'];
 const BINDER_TYPES = {
@@ -55,6 +55,7 @@ const elements = {
   binderTitle: document.querySelector('#binder-title'),
   binderCount: document.querySelector('#binder-count'),
   binderValue: document.querySelector('#binder-value'),
+  binderValueLabel: document.querySelector('#binder-value .binder-value-label'),
   coverLayout: document.querySelector('#cover-layout'),
   coverArt: document.querySelector('#cover-art'),
   colorSwatches: document.querySelectorAll('.color-swatch'),
@@ -74,6 +75,7 @@ const elements = {
   clearBinder: document.querySelector('#clear-binder'),
   cardsPanel: document.querySelector('#cards-panel'),
   searchInput: document.querySelector('#search-input'),
+  showUnavailableArtwork: document.querySelector('#show-unavailable-artwork'),
   themeFilter: document.querySelector('#theme-filter'),
   searchSort: document.querySelector('#search-sort'),
   searchSortStatus: document.querySelector('#search-sort-status'),
@@ -115,6 +117,8 @@ let imageServiceRequest = 0;
 let cardDetailsRequest = 0;
 let typeChooserTimer;
 let pendingUploadIndex = null;
+const pendingCardAdds = new Set();
+const unavailableArtworkIds = new Set();
 const cardDetailsCache = new Map();
 const cardDetailsLoads = new Map();
 const setReleaseDateCache = new Map();
@@ -344,6 +348,7 @@ function deleteActiveBinder() {
   binders.splice(deletedIndex, 1);
   activeBinder = null;
   activeBinderId = null;
+  elements.binderValue.hidden = true;
   elements.binderManagement.close();
 
   if (binders.length) {
@@ -647,10 +652,10 @@ function renderLeaf(cards, firstIndex) {
     const slotIndex = firstIndex + slot;
     if (!card) {
       return `<div class="binder-pocket empty" data-slot-index="${slotIndex}">
-        <button class="pocket-select" type="button" data-action="focus-cards" data-slot-index="${slotIndex}" aria-label="Find a card for pocket ${slot + 1}">
-          <span class="slot-number">${slot + 1}</span><span class="pocket-add" aria-hidden="true">+</span>
+        <button class="pocket-select" type="button" data-action="focus-cards" data-slot-index="${slotIndex}" aria-label="Find a card for pocket ${slotIndex + 1}">
+          <span class="slot-number">${slotIndex + 1}</span><span class="pocket-add" aria-hidden="true">+</span>
         </button>
-        <button class="pocket-upload" type="button" data-action="upload-to-slot" data-slot-index="${slotIndex}" aria-label="Upload an image to pocket ${slot + 1}">
+        <button class="pocket-upload" type="button" data-action="upload-to-slot" data-slot-index="${slotIndex}" aria-label="Upload an image to pocket ${slotIndex + 1}">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7 9m5-5 5 5M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"></path></svg>
         </button>
       </div>`;
@@ -659,8 +664,8 @@ function renderLeaf(cards, firstIndex) {
     const fallbackUrl = fallbackImageUrl(card);
     const uploadedImage = Boolean(card.uploadedImageId);
     return `<div class="binder-pocket has-card" data-slot-index="${slotIndex}" draggable="true">
-      <span class="slot-number">${slot + 1}</span>
-      <button class="binder-card-details" type="button" data-action="show-card" data-card-id="${escapeHtml(card.id)}" aria-label="View details for ${escapeHtml(card.name)}">
+      <span class="slot-number">${slotIndex + 1}</span>
+      <button class="binder-card-details" type="button" data-action="show-card" data-card-id="${escapeHtml(card.id)}" aria-label="View details for ${escapeHtml(card.name)} in pocket ${slotIndex + 1}">
         ${url || uploadedImage ? `<img class="binder-card-image" ${url ? `src="${escapeHtml(url)}"` : ''} ${uploadedImage ? `data-uploaded-image-id="${escapeHtml(card.uploadedImageId)}"` : `data-fallback-src="${escapeHtml(fallbackUrl)}"`} alt="" loading="lazy" draggable="false">` : ''}
         ${artworkPlaceholder(card.name, Boolean(url))}
       </button>
@@ -669,7 +674,7 @@ function renderLeaf(cards, firstIndex) {
   }).join('');
 }
 
-function renderBinder() {
+function renderBinder(preserveSearchScroll = false) {
   const totalSpreads = spreadCount();
   activeSpread = Math.min(activeSpread, totalSpreads - 1);
   const start = spreadStart(activeSpread);
@@ -710,7 +715,7 @@ function renderBinder() {
   elements.rightPage.innerHTML = renderLeaf(rightCards, rightStart);
   void hydrateUploadedImages(elements.leftPage);
   void hydrateUploadedImages(elements.rightPage);
-  renderCards();
+  renderCards(preserveSearchScroll);
   void refreshBinderValue();
   syncCardsHeight();
   updateNavigation();
@@ -783,23 +788,31 @@ function sortBinderCards(cards, mode) {
   return cards;
 }
 
-function renderCards() {
+function renderCards(preserveScroll = false) {
+  const scrollTop = preserveScroll ? elements.cardResults.scrollTop : 0;
   const addedIds = new Set(collection.filter(Boolean).map(card => card.id));
-  elements.cardResults.innerHTML = resultCards.map(card => {
+  const visibleCards = elements.showUnavailableArtwork.checked
+    ? resultCards
+    : resultCards.filter(card => {
+      const url = imageUrl(card, 'low') || imageUrl(card);
+      return url && !unavailableArtworkIds.has(card.id);
+    });
+  elements.cardResults.innerHTML = visibleCards.length ? visibleCards.map(card => {
     const alreadyAdded = addedIds.has(card.id);
     const url = imageUrl(card, 'low') || imageUrl(card);
     const fallbackUrl = fallbackImageUrl(card);
     return `<article class="card-result" data-card-id="${escapeHtml(card.id)}" draggable="true">
       <div class="card-art">
         <button class="card-details-button" type="button" data-action="show-card" data-card-id="${escapeHtml(card.id)}" aria-label="View details for ${escapeHtml(card.name)}">
-          ${url ? `<img src="${escapeHtml(url)}" data-fallback-src="${escapeHtml(fallbackUrl)}" alt="" loading="lazy" draggable="false">` : ''}
+          ${url ? `<img src="${escapeHtml(url)}" data-result-card-image="true" data-card-id="${escapeHtml(card.id)}" data-fallback-src="${escapeHtml(fallbackUrl)}" alt="" loading="lazy" draggable="false">` : ''}
           ${artworkPlaceholder('', Boolean(url))}
         </button>
         <button class="card-add" type="button" data-action="add-card" data-card-id="${escapeHtml(card.id)}" aria-label="${alreadyAdded ? 'Already in binder' : `Add ${escapeHtml(card.name)} to binder`}" ${alreadyAdded ? 'disabled' : ''}>${alreadyAdded ? '✓' : '+'}</button>
       </div>
       <div class="card-name" title="${escapeHtml(card.name)}">${escapeHtml(card.name)}</div>
     </article>`;
-  }).join('');
+  }).join('') : '<p class="artwork-filter-empty">No cards match this artwork filter.</p>';
+  if (preserveScroll) elements.cardResults.scrollTop = scrollTop;
   elements.loadMore.hidden = resultCards.length < resultPage * RESULTS_PER_PAGE;
 }
 
@@ -843,16 +856,17 @@ async function refreshBinderValue() {
   const request = ++binderValueRequest;
   const binderId = activeBinder?.id;
   const cards = collection.filter(Boolean);
+  elements.binderValue.hidden = !activeBinder;
   if (!cards.length) {
     elements.binderValue.dataset.state = 'success';
-    elements.binderValue.textContent = `TCGdex · ${formatUsd(0)}`;
+    elements.binderValueLabel.textContent = `TCGdex · ${formatUsd(0)}`;
     elements.binderValue.setAttribute('aria-label', 'Estimated binder value from TCGdex: zero US dollars');
     elements.binderValue.title = 'Estimated using TCGPlayer market prices provided by TCGdex.';
     return;
   }
 
   elements.binderValue.dataset.state = 'loading';
-  elements.binderValue.textContent = 'Calculating value...';
+  elements.binderValueLabel.textContent = 'Calculating value...';
   elements.binderValue.setAttribute('aria-label', 'Calculating estimated binder value');
   try {
     const prices = await Promise.all(cards.map(async card => {
@@ -864,7 +878,7 @@ async function refreshBinderValue() {
     const availablePrices = prices.filter(Boolean);
     if (!availablePrices.length) {
       elements.binderValue.dataset.state = 'unavailable';
-      elements.binderValue.textContent = 'Value unavailable';
+      elements.binderValueLabel.textContent = 'Value unavailable';
       elements.binderValue.setAttribute('aria-label', 'No TCGPlayer market prices available for cards in this binder');
       elements.binderValue.title = 'TCGdex does not currently have USD market prices for these cards.';
       return;
@@ -873,14 +887,14 @@ async function refreshBinderValue() {
     const total = availablePrices.reduce((sum, price) => sum + price.amount, 0);
     const coverage = `${availablePrices.length}/${cards.length} priced`;
     elements.binderValue.dataset.state = availablePrices.length === cards.length ? 'success' : 'partial';
-    elements.binderValue.textContent = `TCGdex · ${formatUsd(total)}${availablePrices.length === cards.length ? '' : ` · ${coverage}`}`;
+    elements.binderValueLabel.textContent = `TCGdex · ${formatUsd(total)}${availablePrices.length === cards.length ? '' : ` · ${coverage}`}`;
     elements.binderValue.setAttribute('aria-label', `Estimated binder value from TCGdex: ${formatUsd(total)}; ${coverage}`);
     elements.binderValue.title = `Estimated from the lowest available TCGPlayer market finish in TCGdex. ${coverage}; ungraded, condition may vary.`;
   } catch (error) {
     if (request !== binderValueRequest || activeBinder?.id !== binderId) return;
     console.error('Could not calculate the binder value from TCGdex prices.', error);
     elements.binderValue.dataset.state = 'error';
-    elements.binderValue.textContent = 'Value unavailable';
+    elements.binderValueLabel.textContent = 'Value unavailable';
     elements.binderValue.setAttribute('aria-label', 'Binder value could not be calculated');
     elements.binderValue.title = 'Card prices could not be loaded. Check your connection and try again.';
   }
@@ -1224,29 +1238,35 @@ async function applyBinderSort(mode) {
 
 async function addCard(cardId, targetIndex = null) {
   let card = resultCards.find(item => item.id === cardId);
-  if (!card || collection.some(item => item?.id === cardId)) return;
-  if ((binderSortMode === 'color' || binderSortMode === 'type') && !cardDetailsCache.has(cardId)) {
-    try {
+  const binderId = activeBinder?.id;
+  if (!card || !binderId || pendingCardAdds.has(cardId) || collection.some(item => item?.id === cardId)) return;
+  pendingCardAdds.add(cardId);
+  try {
+    if ((binderSortMode === 'color' || binderSortMode === 'type') && !cardDetailsCache.has(cardId)) {
       card = { ...card, ...await getCardDetails(cardId) };
-    } catch (error) {
-      console.error(`Could not load sorting details for card ${cardId}.`, error);
-      elements.binderSortStatus.textContent = 'This card could not be added because its type details could not be loaded.';
-      elements.binderSortStatus.hidden = false;
-      return;
     }
+    if (activeBinder?.id !== binderId || collection.some(item => item?.id === cardId)) return;
+    let index = targetIndex;
+    if (!Number.isInteger(index)) {
+      index = binderSortMode === 'manual'
+        ? collection.length
+        : collection.findIndex(item => !item);
+      if (index < 0) index = collection.length;
+    }
+    if (collection[index]) return;
+    collection[index] = card;
+    if (binderSortMode !== 'manual') collection = sortBinderCards(collection, binderSortMode);
+    index = collection.findIndex(item => item?.id === cardId);
+    showCollectionIndex(index);
+    saveCollection();
+    renderBinder(true);
+  } catch (error) {
+    console.error(`Could not add card ${cardId} to the binder.`, error);
+    elements.binderSortStatus.textContent = 'This card could not be added. Check your connection and try again.';
+    elements.binderSortStatus.hidden = false;
+  } finally {
+    pendingCardAdds.delete(cardId);
   }
-  let index = targetIndex;
-  if (!Number.isInteger(index)) {
-    index = collection.findIndex(item => !item);
-    if (index < 0) index = collection.length;
-  }
-  if (collection[index]) return;
-  collection[index] = card;
-  if (binderSortMode !== 'manual') collection = sortBinderCards(collection, binderSortMode);
-  index = collection.findIndex(item => item?.id === cardId);
-  showCollectionIndex(index);
-  saveCollection();
-  renderBinder();
 }
 
 async function addUploadedCards(files, preferredIndex = null) {
@@ -1288,7 +1308,9 @@ async function addUploadedCards(files, preferredIndex = null) {
       }
       index = preferredIndex;
     } else {
-      index = collection.findIndex(item => !item);
+      index = binderSortMode === 'manual'
+        ? collection.length
+        : collection.findIndex(item => !item);
       if (index < 0) index = collection.length;
     }
     if (collection[index]) {
@@ -1340,6 +1362,7 @@ elements.typeOptions.addEventListener('click', event => {
   const type = Number(choice?.dataset.binderType);
   if (!choice || !BINDER_TYPES[type]) return;
   if (activeBinder) saveActiveBinder();
+  binderSortMode = 'manual';
   const binder = {
     id: `binder-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     name: nextBinderName(),
@@ -1431,7 +1454,6 @@ elements.colorSwatches.forEach(button => {
 
 elements.toggleBinder.addEventListener('click', () => {
   binderOpen = !binderOpen;
-  activeMobilePage = 0;
   renderBinder();
 });
 
@@ -1456,7 +1478,6 @@ elements.previousPage.addEventListener('click', () => {
 elements.nextPage.addEventListener('click', () => {
   if (!binderOpen) {
     binderOpen = true;
-    activeMobilePage = 0;
   } else if (isMobileBinder() && activeMobilePage === 0) {
     activeMobilePage = 1;
   } else if (isMobileBinder()) {
@@ -1584,6 +1605,8 @@ elements.searchInput.addEventListener('input', () => {
   searchTimer = setTimeout(() => fetchCards(searchTerm), 300);
 });
 
+elements.showUnavailableArtwork.addEventListener('change', renderCards);
+
 elements.themeFilter.addEventListener('change', () => {
   clearTimeout(searchTimer);
   resultPage = 1;
@@ -1666,6 +1689,10 @@ document.addEventListener('error', event => {
     image.hidden = true;
     const fallback = image.parentElement?.querySelector('.artwork-unavailable');
     if (fallback) fallback.hidden = false;
+    if (image.dataset.resultCardImage === 'true') {
+      unavailableArtworkIds.add(image.dataset.cardId);
+      if (!elements.showUnavailableArtwork.checked) renderCards();
+    }
   }
 }, true);
 
